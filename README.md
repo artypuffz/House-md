@@ -1,1 +1,355 @@
-# House-md
+# Medical Evidence Weekly
+
+A personal, $0-to-run weekly medical evidence curator. It continuously scans
+PubMed for newly published research across all fields of medicine, filters
+out low-value publications, classifies and ranks what's left by clinical
+importance, generates a structured Turkish summary, and links straight back
+to the original publication.
+
+**Not a medical news site.** The goal is to answer, in about 20 minutes on a
+weekend: *"What happened in medicine this week that I should actually know?"*
+
+> For literature review and educational use. Not a substitute for clinical
+> judgment or official clinical guidelines.
+
+---
+
+## What the app does
+
+1. **Discovers** candidate articles daily from PubMed — combining Tier A/B
+   flagship-journal coverage with a broad publication-type search (RCTs,
+   meta-analyses, systematic reviews, guidelines) across *all* of PubMed, so
+   coverage isn't limited to a small hardcoded journal list.
+2. **Normalizes** identifiers, dates (preferring the true electronic/online
+   first-publication date over PubMed's indexing date), authors, and
+   journals.
+3. **Deduplicates** by PMID → DOI → normalized title+journal.
+4. **Enriches** with Crossref (canonical publisher metadata, license,
+   retraction status) and Europe PMC (open-access status/links) — never by
+   scraping publisher sites or bypassing paywalls.
+5. **Classifies** study design (RCT, meta-analysis, guideline, cohort, …)
+   and tags every article with one or more of ~40 medical specialties.
+6. **Scores** clinical importance with a transparent, editable heuristic
+   (not a bibliometric score) and assigns **MUST READ / IMPORTANT / WORTH
+   KNOWING** labels.
+7. **Summarizes** each article into a structured, source-grounded format
+   (Bottom Line, Study Design, Population, Main Results, Limitations, …) in
+   Turkish, preserving English medical terminology where that's clearer.
+8. **Surfaces** everything in a fast, filterable, bookmark-able weekly
+   reading UI with a stable weekly archive.
+
+## Architecture
+
+- **Next.js 16 (App Router) + TypeScript + Tailwind CSS 4** — single
+  full-stack app, no separate backend service.
+- **Prisma ORM** — SQLite locally (zero setup), Postgres/Supabase in
+  production (one-line provider change).
+- **Zod** — runtime validation of the summary input/output schema.
+- **No mandatory paid dependency.** No OpenAI/Anthropic/Gemini key is ever
+  required for the app to function — see [`docs/SUMMARIZATION.md`](docs/SUMMARIZATION.md).
+
+Why this stack: it's the simplest architecture that satisfies every
+requirement (daily ingestion, structured summaries, a real UI, $0 hosting)
+without microservices, queues, or an account system this single-user app
+doesn't need.
+
+```
+PubMed / Crossref / Europe PMC
+        │  (lib/sources/*)
+        ▼
+Ingestion pipeline (lib/ingestion/pipeline.ts)
+  Discover → Normalize → Dedupe → Enrich → Classify → Score → Summarize → Persist
+        │
+        ▼
+   Prisma / SQLite or Postgres
+        │
+        ▼
+   Next.js UI (app/*)  +  Admin/debug page (app/admin)
+```
+
+## Data sources
+
+| Source | Used for | Docs |
+|---|---|---|
+| PubMed / NCBI E-utilities | Primary discovery: titles, abstracts, authors, journal, publication types, MeSH terms, dates, DOI | `lib/sources/pubmed.ts` |
+| Crossref | Canonical publisher metadata, license, published-online/print dates, retraction/update relations | `lib/sources/crossref.ts` |
+| Europe PMC | Open-access status, PMCID, legitimate full-text link (never scraped/paywall-bypassed) | `lib/sources/europepmc.ts` |
+
+All three clients share a throttle + retry-with-backoff helper
+(`lib/sources/http.ts`) and respect each API's usage guidelines (optional
+NCBI API key, Crossref "polite pool" contact email).
+
+## How article discovery works
+
+Daily, the pipeline builds a PubMed search combining:
+
+- Tier A/B flagship + major specialty journals (`lib/config/journals.ts`), **OR**
+- high-value publication types — RCT, meta-analysis, systematic review,
+  practice guideline, multicenter study, Phase II/III trial, observational
+  study — searched across **all** of PubMed, not just the journal list
+
+restricted to a rolling window of the last 3 days (an overlap window that
+catches delayed PubMed indexing without re-surfacing already-ingested
+articles, thanks to deduplication). This is the high-recall half of
+*high-recall discovery → quality filtering*: missing something important is
+worse than collecting a few extra low-value candidates that get filtered out
+downstream.
+
+Every candidate is still persisted (even ones scored `LOW_PRIORITY`) — the
+default UI just hides them — so nothing is silently discarded and you can
+inspect filtering decisions from `/admin`.
+
+## Ranking logic
+
+`lib/scoring.ts` computes a 0–100 **internal prioritization heuristic** — not
+a validated bibliometric score, and the UI says so explicitly. All weights
+live in `lib/config/scoring.ts` so they're editable without touching logic
+code. Inputs: article type/evidence maturity, randomized/controlled/
+multicenter/multinational/blinded design flags, sample size, clinically
+meaningful outcome keywords (mortality, hospitalization, PFS/OS, …), and a
+**modest** journal-tier bonus (journal prestige is one signal among many,
+never the deciding factor — see build brief requirement that a paper must
+not be rated important merely for appearing in a famous journal).
+
+The score maps to `MUST_READ` / `IMPORTANT` / `WORTH_KNOWING` /
+`LOW_PRIORITY` (hidden from the default feed). Every article's detail page
+has a "Bu çalışma neden öncelikli?" (Why was this prioritized?) disclosure
+showing the exact scoring factors — no hidden reasoning.
+
+`practiceImpact` (`YES`/`POSSIBLY`/`NOT_YET`/`UNCLEAR`) is deliberately
+conservative: only an explicit guideline/consensus document is auto-marked
+`YES`. A high score alone never implies `YES` — see
+`derivePracticeImpact()` in `lib/scoring.ts`.
+
+## Summary architecture
+
+Fully documented in **[`docs/SUMMARIZATION.md`](docs/SUMMARIZATION.md)** —
+the `SummaryProvider` interface, input/output Zod schemas, how to plug in a
+future free/local summarizer (Ollama, a custom endpoint, …), environment
+variables, fallback behavior, storage/versioning, and how to
+regenerate summaries in bulk or test a provider standalone.
+
+The shipped default, `DeterministicSummaryProvider`, requires **no LLM and
+no API key**. It organizes PubMed's labeled abstract sections
+(Background/Methods/Results/Conclusion) into the structured summary schema
+and explicitly says `"Kaynak veride belirtilmemiş."` (not stated in the
+source) rather than ever inventing patient numbers, outcomes, hazard
+ratios, or limitations.
+
+---
+
+## Local development
+
+```bash
+npm install
+cp .env.example .env        # defaults work out of the box (SQLite, no keys)
+npx prisma migrate dev      # creates prisma/dev.db
+npm run seed                # loads 16 clearly-labeled DEV FIXTURE articles
+npm run dev                 # http://localhost:3000
+```
+
+Useful scripts:
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the Next.js dev server |
+| `npm run build` / `npm start` | Production build / run |
+| `npm run lint` | ESLint |
+| `npm test` | Vitest unit tests |
+| `npm run seed` | Load dev fixture articles (no network calls) |
+| `npm run ingest` | Run one real ingestion pass against PubMed/Crossref/Europe PMC |
+| `npm run regenerate-summaries` | Batch-regenerate summaries (see `docs/SUMMARIZATION.md`) |
+| `npm run test-summary-provider` | Smoke-test the active SummaryProvider without touching the DB |
+| `npm run db:studio` | Prisma Studio (browse the local DB) |
+
+### Trying it with real data
+
+`npm run seed` gives you a realistic-looking feed instantly (fixtures are
+clearly titled `[DEV FIXTURE]` and marked in `statusNote`/source metadata —
+never presented as real research). To pull real, current PubMed articles
+instead:
+
+```bash
+npm run ingest
+```
+
+This calls the real PubMed/Crossref/Europe PMC APIs. It's polite by default
+(throttled, retried with backoff) and works without any API keys, just at a
+lower NCBI rate limit.
+
+## Environment variables
+
+See [`.env.example`](.env.example) for the full annotated list. Summary:
+
+| Variable | Required? | Purpose |
+|---|---|---|
+| `DATABASE_URL` | Yes | `file:./dev.db` locally; Postgres connection string in production |
+| `SUPABASE_URL` / `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY` | No | Only if you use Supabase's client SDK directly; Prisma only needs `DATABASE_URL` |
+| `NCBI_API_KEY` | No | Raises the PubMed rate limit from ~3 req/s to ~10 req/s |
+| `NCBI_EMAIL` | Recommended | NCBI asks requests identify a contact |
+| `CROSSREF_CONTACT_EMAIL` | Recommended | Crossref's "polite pool" |
+| `SUMMARY_PROVIDER` | No | Defaults to `deterministic`; see `docs/SUMMARIZATION.md` |
+| `SUMMARY_PROVIDER_ENDPOINT` / `OPTIONAL_LLM_API_KEY` | No | Reserved for a future provider; unused by the default |
+| `CRON_SECRET` | Yes (for scheduled/manual HTTP ingestion) | Bearer-token protection for `/api/ingest` and `/api/cron/ingest` |
+| `ADMIN_PASSWORD` | Recommended for public deployments | Gates `/admin`; leave blank for frictionless local use |
+
+Never commit `.env`. Nothing above is ever exposed to the browser — API
+routes and Server Actions are the only things that read these.
+
+## Database setup
+
+Local (default): SQLite, zero setup.
+
+```bash
+npx prisma migrate dev
+```
+
+Production (Supabase free tier):
+
+1. Create a free Supabase project → copy its Postgres connection string.
+2. In `prisma/schema.prisma`, change:
+   ```prisma
+   datasource db {
+     provider = "postgresql"   // was "sqlite"
+     url      = env("DATABASE_URL")
+   }
+   ```
+3. Set `DATABASE_URL` to the Supabase connection string (locally in `.env`,
+   and in Vercel's Environment Variables).
+4. Run migrations against it:
+   ```bash
+   npx prisma migrate deploy
+   ```
+
+No other code changes are needed — the schema deliberately avoids any
+Postgres- or SQLite-specific column types.
+
+## How to run ingestion manually
+
+Three ways, in order of convenience:
+
+1. **Admin page**: visit `/admin` → "Şimdi Çalıştır" (Run Update). Runs
+   server-side via a Server Action, gated by the same admin login.
+2. **CLI**: `npm run ingest` (recommended for local testing — no HTTP auth
+   needed).
+3. **HTTP**: `POST /api/ingest` with header
+   `Authorization: Bearer $CRON_SECRET`.
+
+Every run is recorded in the `IngestionRun` table and visible on `/admin`:
+candidates found, parsed, duplicates, rejected, summaries generated,
+failures, and a truncated error log. No stage failure aborts the whole run
+— a Crossref timeout, a bad summary, or one malformed record just gets
+logged and skipped; every other article still gets persisted.
+
+## How daily ingestion works ($0 scheduling)
+
+**Recommended: GitHub Actions** (`.github/workflows/daily-ingest.yml`) runs
+`npm run ingest` once a day. GitHub Actions has no serverless-function
+duration cap (unlike Vercel Hobby's ~60s limit), and public repos get
+unlimited free minutes / private repos get a generous free monthly
+allowance — comfortably enough for one run/day. Set these as **repository
+secrets**: `DATABASE_URL`, `NCBI_API_KEY` (optional), `NCBI_EMAIL`,
+`CROSSREF_CONTACT_EMAIL`, `SUMMARY_PROVIDER` (optional). The workflow also
+supports manual "Run workflow" from the Actions tab.
+
+**Alternative: Vercel Cron** (`vercel.json` → `/api/cron/ingest`, daily at
+06:00 UTC). Also free on Hobby. Vercel automatically sends
+`Authorization: Bearer $CRON_SECRET` on cron invocations when a
+`CRON_SECRET` env var is set on the project — just set it and the route's
+auth check works out of the box. **Caveat**: Vercel Hobby serverless
+functions are capped around 60 seconds, which may not be enough for a large
+ingestion run; if you hit that limit, reduce `MAX_CANDIDATES` in
+`lib/ingestion/pipeline.ts` or switch to the GitHub Actions path.
+
+Either way, ingestion runs **daily**, not weekly — this catches delayed
+indexing and online-first publications the UI still organizes into stable
+**weekly cohorts** (`publicationWeekStart`, based on the canonical
+publication date, not the ingestion date — see §7/§30 of the design brief
+for why this matters).
+
+## How to deploy for free
+
+Target: **Git repo → Vercel Hobby → Supabase Free → GitHub Actions daily
+ingestion.** All free tiers, no credit card requirement beyond what each
+platform itself asks for.
+
+### Configure Supabase
+
+1. [supabase.com](https://supabase.com) → New project (free tier).
+2. Copy the Postgres connection string (Project Settings → Database).
+3. Switch `prisma/schema.prisma` to `provider = "postgresql"` (see
+   "Database setup" above) and commit that change.
+4. `npx prisma migrate deploy` against that connection string once, from
+   your machine or a one-off GitHub Actions run.
+
+### Configure Vercel
+
+1. [vercel.com/new](https://vercel.com/new) → import this repo.
+2. Add environment variables (Project Settings → Environment Variables):
+   `DATABASE_URL`, `NCBI_EMAIL`, `CROSSREF_CONTACT_EMAIL`, `CRON_SECRET`,
+   `ADMIN_PASSWORD` (strongly recommended once public), and
+   `SUMMARY_PROVIDER` if you're not using the default.
+3. Deploy. Vercel Hobby is free for personal projects.
+4. (Optional) Leave `vercel.json`'s cron as a lighter-weight fallback
+   scheduler, or remove it and rely solely on GitHub Actions.
+
+### Configure GitHub Actions
+
+1. Repo Settings → Secrets and variables → Actions → add `DATABASE_URL`
+   (same Supabase string) and the other secrets listed above.
+2. That's it — `.github/workflows/daily-ingest.yml` runs automatically.
+
+### Known free-tier limitations (documented honestly)
+
+- **Vercel Hobby** serverless functions cap around 60s — large ingestion
+  runs should go through GitHub Actions instead (no such cap there).
+- **Supabase Free** pauses inactive projects after a period of no traffic;
+  daily ingestion traffic keeps it warm, but a long-idle personal project
+  could need a manual "resume" click in the Supabase dashboard.
+- **NCBI E-utilities** without an API key: ~3 requests/second. Fine for a
+  personal daily run; get a free key from your NCBI account settings if
+  you widen `MAX_CANDIDATES` a lot.
+- **GitHub Actions** free minutes: unlimited on public repos; a monthly
+  allowance (2,000 min on the free personal plan) on private repos — one
+  daily run of this pipeline uses a small fraction of that.
+
+## How to add a future SummaryProvider
+
+Short version — full details in [`docs/SUMMARIZATION.md`](docs/SUMMARIZATION.md):
+
+1. Implement the `SummaryProvider` interface (`lib/summary/types.ts`) in a
+   new file under `lib/summary/`.
+2. Return data matching `StructuredMedicalSummarySchema` (Zod-validated).
+3. Register it in `lib/summary/index.ts`'s `PROVIDERS` map.
+4. Set `SUMMARY_PROVIDER=<your-key>` in `.env`.
+
+Nothing else in the app changes — the ingestion pipeline, database schema,
+and UI are all provider-agnostic by design.
+
+## Limitations
+
+- The importance score and study-type classification are heuristics, not
+  validated instruments — treat them as a personal reading-priority aid,
+  not a systematic-review-grade methodology.
+- Discovery is currently English-language PubMed only (`English[la]` filter
+  in `lib/sources/pubmed.ts`) to keep the deterministic Turkish summarizer's
+  input predictable; non-English important literature may be missed.
+- Sample-size and design-flag (blinded/controlled/multicenter) extraction
+  are regex/keyword heuristics against the abstract text, not a real NLP
+  pipeline — they can miss or misfire on unusually phrased abstracts.
+- The deterministic summarizer only reorganizes what's already in the
+  abstract; it cannot add clinical context an LLM-backed provider could
+  (that's the intended future upgrade path — see `docs/SUMMARIZATION.md`).
+- Open-access full text is never fetched/stored beyond a legitimate link —
+  by design, not an oversight.
+- `/admin`'s protection is a simple password gate appropriate for a
+  single-user tool, not a hardened auth system.
+
+## Medical disclaimer
+
+This application is for personal literature review and educational use. It
+is **not** a substitute for clinical judgment, peer review, or official
+clinical practice guidelines. Importance scores and practice-impact labels
+are internal heuristics, not validated clinical recommendations. Always
+verify against the original publication and current guidelines before
+making clinical decisions.

@@ -1,0 +1,42 @@
+name: Daily ingestion
+
+# Recommended $0 scheduler for this project. GitHub Actions has no
+# serverless-function duration limit (unlike Vercel Hobby's ~60s cap), and
+# public repos get unlimited free minutes / private repos get a generous
+# free monthly allowance — more than enough for one run/day.
+#
+# Requires these repository secrets (Settings -> Secrets and variables ->
+# Actions):
+#   DATABASE_URL              (your Supabase/Postgres connection string)
+#   NCBI_API_KEY               (optional)
+#   NCBI_EMAIL
+#   CROSSREF_CONTACT_EMAIL
+#   SUMMARY_PROVIDER           (optional, defaults to "deterministic")
+
+on:
+  schedule:
+    - cron: "0 6 * * *" # 06:00 UTC daily
+  workflow_dispatch: {} # allows manual "Run workflow" from the Actions tab
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm ci
+
+      - run: npx prisma migrate deploy
+
+      - run: npm run ingest
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+          NCBI_EMAIL: ${{ secrets.NCBI_EMAIL }}
+          CROSSREF_CONTACT_EMAIL: ${{ secrets.CROSSREF_CONTACT_EMAIL }}
+          SUMMARY_PROVIDER: ${{ secrets.SUMMARY_PROVIDER }}
