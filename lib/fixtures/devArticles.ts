@@ -38,6 +38,7 @@ export const DEV_ARTICLE_FIXTURES: DevArticleFixture[] = [
       { label: "RESULTS", text: "The primary composite outcome of cardiovascular death or heart failure hospitalization occurred in 14.9% of the Drug X group versus 19.8% of the placebo group (hazard ratio, 0.74; 95% CI, 0.66-0.83; p<0.001)." },
       { label: "CONCLUSIONS", text: "Among patients with heart failure, treatment with Drug X significantly reduced the composite risk of cardiovascular death or hospitalization compared with placebo." },
       { label: "LIMITATIONS", text: "Enrollment was concentrated in North America and Western Europe, which may limit generalizability to other populations." },
+      { label: "FUNDING", text: "This trial was funded by Novartis." },
     ],
   },
   {
@@ -93,6 +94,7 @@ export const DEV_ARTICLE_FIXTURES: DevArticleFixture[] = [
     daysAgo: 3,
     abstractStructured: [
       { label: "BACKGROUND", text: "Elevated lipoprotein(a) is an independent, genetically determined risk factor for cardiovascular disease with no approved targeted therapy." },
+      { label: "PRIMARY OUTCOME", text: "Percent change in the Lp(a) biomarker level from baseline at week 24." },
       { label: "METHODS", text: "This phase II, double-blind, placebo-controlled trial randomized 320 patients with elevated Lp(a) to receive the study drug or placebo for 24 weeks." },
       { label: "RESULTS", text: "The study drug reduced Lp(a) levels by a mean of 68% compared with 4% in the placebo group (p<0.001)." },
       { label: "CONCLUSIONS", text: "This agent produced substantial reductions in Lp(a); cardiovascular outcome trials are needed to establish clinical benefit." },
@@ -174,7 +176,7 @@ export const DEV_ARTICLE_FIXTURES: DevArticleFixture[] = [
     abstractStructured: [
       { label: "BACKGROUND", text: "Respiratory syncytial virus is a leading cause of infant hospitalization worldwide." },
       { label: "METHODS", text: "We randomized 2,900 healthy infants to receive a single dose of nirsevimab or placebo before their first RSV season." },
-      { label: "RESULTS", text: "RSV-associated hospitalization occurred in 0.6% of the nirsevimab group versus 2.8% of the placebo group (relative risk reduction, 79%; 95% CI, 65-87)." },
+      { label: "RESULTS", text: "RSV-associated hospitalization occurred in 0.6% of the nirsevimab group versus 2.8% of the placebo group (relative risk reduction, 79%; 95% CI, 65-87). The trial was stopped early for efficacy after a planned interim analysis." },
       { label: "CONCLUSIONS", text: "A single dose of nirsevimab substantially reduced RSV-associated hospitalization in healthy infants." },
     ],
   },

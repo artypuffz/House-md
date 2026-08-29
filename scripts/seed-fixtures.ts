@@ -15,9 +15,13 @@ import {
   detectMultinational,
   detectControlled,
   detectBlinded,
+  detectEarlyStopping,
 } from "@/lib/classification";
 import { classifySpecialties } from "@/lib/specialtyClassifier";
 import { computeImportance, derivePracticeImpact } from "@/lib/scoring";
+import { classifyOutcomeType } from "@/lib/outcomeClassification";
+import { classifyFunding } from "@/lib/fundingClassification";
+import { extractArrNnt } from "@/lib/statistics";
 import { findJournalConfig } from "@/lib/config/journals";
 import { SPECIALTIES } from "@/lib/config/specialties";
 import { getSummaryProvider, StructuredMedicalSummarySchema } from "@/lib/summary";
@@ -79,6 +83,11 @@ async function main() {
     const isControlled = detectControlled(combinedText);
     const isBlinded = detectBlinded(combinedText);
 
+    const outcomeType = classifyOutcomeType({ abstract, abstractStructured: fixture.abstractStructured });
+    const arrNnt = extractArrNnt(combinedText);
+    const funding = classifyFunding({ abstract });
+    const earlyStopping = detectEarlyStopping(combinedText);
+
     const scoring = computeImportance({
       articleType,
       isControlled,
@@ -89,6 +98,9 @@ async function main() {
       journalTier,
       title: fixture.title,
       abstract,
+      outcomeType,
+      wasStoppedEarly: earlyStopping.wasStoppedEarly,
+      stoppedEarlyReason: earlyStopping.reason,
     });
     const practiceImpact = derivePracticeImpact(articleType, scoring.score);
 
@@ -109,6 +121,12 @@ async function main() {
       isMulticenter,
       isMultinational,
       isBlinded,
+      outcomeType,
+      wasStoppedEarly: earlyStopping.wasStoppedEarly,
+      stoppedEarlyReason: earlyStopping.reason,
+      arrNnt,
+      fundingClassification: funding.classification,
+      fundingRawText: funding.rawText,
     };
     const rawSummary = await provider.generateSummary(summaryInput);
     const summary = StructuredMedicalSummarySchema.parse(rawSummary);
@@ -139,6 +157,16 @@ async function main() {
         scoringFactorsJson: JSON.stringify(scoring.factors),
         practiceImpact: practiceImpact.practiceImpact,
         practiceImpactReason: practiceImpact.practiceImpactReason,
+        outcomeType,
+        arrPercent: arrNnt?.arrPercentPoints,
+        nntValue: arrNnt?.nnt,
+        nntDirection: arrNnt?.direction,
+        nntTreatmentRate: arrNnt?.treatmentRatePercent,
+        nntControlRate: arrNnt?.controlRatePercent,
+        fundingClassification: funding.classification,
+        fundingRawText: funding.rawText,
+        wasStoppedEarly: earlyStopping.wasStoppedEarly,
+        stoppedEarlyReason: earlyStopping.reason,
         status: fixture.isRetracted ? "RETRACTED" : "NORMAL",
         statusNote: fixture.isRetracted
           ? "[DEV FIXTURE] Bu geri çekilme, arayüzdeki RETRACTED rozetini test etmek için oluşturulmuş örnek veridir."

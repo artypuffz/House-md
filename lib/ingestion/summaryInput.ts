@@ -6,6 +6,8 @@ import type { SummaryInput } from "@/lib/summary/types";
 import { detectBlinded, detectControlled, detectMulticenter, detectMultinational } from "@/lib/classification";
 import type { PubmedArticleRecord } from "@/lib/sources/pubmed";
 import type { OpenAccessFullText } from "@/lib/sources/europepmc";
+import type { OutcomeType } from "@/lib/outcomeClassification";
+import type { FundingClassification } from "@/lib/fundingClassification";
 
 /**
  * Merges open-access full-text sections (from Europe PMC's JATS full text)
@@ -23,14 +25,34 @@ function mergeAbstractAndFullTextSections(
   return merged.length > 0 ? merged : undefined;
 }
 
+// EBM appraisal facts, pre-computed by the pipeline (or read back off the
+// stored Article row for regeneration) — see lib/outcomeClassification.ts,
+// lib/fundingClassification.ts, lib/statistics.ts, and
+// detectEarlyStopping() in lib/classification.ts.
+export interface EbmFacts {
+  outcomeType?: OutcomeType;
+  wasStoppedEarly?: boolean;
+  stoppedEarlyReason?: "EFFICACY" | "FUTILITY" | "SAFETY" | "UNSPECIFIED";
+  arrNnt?: {
+    treatmentRatePercent: number;
+    controlRatePercent: number;
+    arrPercentPoints: number;
+    nnt: number;
+    direction: "BENEFIT" | "HARM";
+  };
+  fundingClassification?: FundingClassification;
+  fundingRawText?: string;
+}
+
 export function buildSummaryInputFromPubmedRecord(params: {
   record: PubmedArticleRecord;
   journalTier: "A" | "B" | "UNRANKED";
   articleType: string;
   sampleSize?: number;
   fullText?: OpenAccessFullText;
+  ebmFacts?: EbmFacts;
 }): SummaryInput {
-  const { record, journalTier, articleType, sampleSize, fullText } = params;
+  const { record, journalTier, articleType, sampleSize, fullText, ebmFacts } = params;
   const combinedText = `${record.title} ${record.abstract ?? ""}`;
 
   return {
@@ -51,6 +73,7 @@ export function buildSummaryInputFromPubmedRecord(params: {
     isMulticenter: detectMulticenter(record.publicationTypes, combinedText),
     isMultinational: detectMultinational(combinedText),
     isBlinded: detectBlinded(combinedText),
+    ...ebmFacts,
   };
 }
 
@@ -64,10 +87,56 @@ interface StoredArticleForSummary {
   sampleSize: number | null;
 }
 
+interface StoredArticleEbmFields {
+  outcomeType: string;
+  arrPercent: number | null;
+  nntValue: number | null;
+  nntDirection: string | null;
+  nntTreatmentRate: number | null;
+  nntControlRate: number | null;
+  fundingClassification: string;
+  fundingRawText: string | null;
+  wasStoppedEarly: boolean;
+  stoppedEarlyReason: string | null;
+}
+
+/**
+ * Reconstructs EbmFacts from a stored Article row (computed once at
+ * ingestion — see lib/ingestion/pipeline.ts). Used when regenerating a
+ * summary so the AI/deterministic provider can still reference these
+ * facts without recomputing them from scratch.
+ */
+export function ebmFactsFromArticle(article: StoredArticleEbmFields): EbmFacts {
+  const hasNnt =
+    article.nntValue !== null &&
+    article.nntDirection !== null &&
+    article.nntTreatmentRate !== null &&
+    article.nntControlRate !== null &&
+    article.arrPercent !== null;
+
+  return {
+    outcomeType: article.outcomeType as EbmFacts["outcomeType"],
+    wasStoppedEarly: article.wasStoppedEarly,
+    stoppedEarlyReason: (article.stoppedEarlyReason ?? undefined) as EbmFacts["stoppedEarlyReason"],
+    arrNnt: hasNnt
+      ? {
+          treatmentRatePercent: article.nntTreatmentRate!,
+          controlRatePercent: article.nntControlRate!,
+          arrPercentPoints: article.arrPercent!,
+          nnt: article.nntValue!,
+          direction: article.nntDirection as "BENEFIT" | "HARM",
+        }
+      : undefined,
+    fundingClassification: article.fundingClassification as EbmFacts["fundingClassification"],
+    fundingRawText: article.fundingRawText ?? undefined,
+  };
+}
+
 export function buildSummaryInputFromStoredArticle(
   article: StoredArticleForSummary,
   pubmedRaw: { pmid?: string; doi?: string; meshTerms?: string[]; publicationTypes?: string[] } | undefined,
-  fullText?: OpenAccessFullText
+  fullText?: OpenAccessFullText,
+  ebmFacts?: EbmFacts
 ): SummaryInput {
   const combinedText = `${article.title} ${article.abstract ?? ""}`;
   const abstractStructured = article.abstractStructuredJson
@@ -93,5 +162,6 @@ export function buildSummaryInputFromStoredArticle(
     isMulticenter: detectMulticenter(publicationTypes, combinedText),
     isMultinational: detectMultinational(combinedText),
     isBlinded: detectBlinded(combinedText),
+    ...ebmFacts,
   };
 }

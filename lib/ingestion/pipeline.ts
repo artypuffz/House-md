@@ -38,9 +38,14 @@ import {
   detectMultinational,
   detectControlled,
   detectBlinded,
+  detectEarlyStopping,
+  type EarlyStoppingResult,
 } from "@/lib/classification";
 import { classifySpecialties } from "@/lib/specialtyClassifier";
 import { computeImportance, derivePracticeImpact } from "@/lib/scoring";
+import { classifyOutcomeType, type OutcomeType } from "@/lib/outcomeClassification";
+import { classifyFunding, type FundingResult } from "@/lib/fundingClassification";
+import { extractArrNnt, type ArrNntResult } from "@/lib/statistics";
 import { findJournalConfig } from "@/lib/config/journals";
 import { SPECIALTIES } from "@/lib/config/specialties";
 import { getSummaryProvider, StructuredMedicalSummarySchema, type StructuredMedicalSummary } from "@/lib/summary";
@@ -102,6 +107,10 @@ interface PreparedArticle {
   status: string;
   statusNote?: string;
   summary: StructuredMedicalSummary | null;
+  outcomeType: OutcomeType;
+  arrNnt?: ArrNntResult;
+  funding: FundingResult;
+  earlyStopping: EarlyStoppingResult;
 }
 
 type PrepareResult =
@@ -235,19 +244,6 @@ export async function runIngestion(
             const isControlled = detectControlled(combinedText);
             const isBlinded = detectBlinded(combinedText);
 
-            const scoring = computeImportance({
-              articleType,
-              isControlled,
-              isMulticenter,
-              isMultinational,
-              isBlinded,
-              sampleSize,
-              journalTier,
-              title: record.title,
-              abstract: record.abstract,
-            });
-            const practiceImpact = derivePracticeImpact(articleType, scoring.score);
-
             const doi = crossref?.doi ?? normalizeDoi(record.doi);
             const publisherUrl = crossref?.url ?? (doi ? `https://doi.org/${doi}` : undefined);
             const pubmedUrl = pubmedUrlForPmid(record.pmid);
@@ -262,8 +258,9 @@ export async function runIngestion(
             }
 
             // Best-effort open-access full-text enrichment. Never fatal —
-            // summarization just falls back to abstract-only if this fails
-            // or the article turns out not to have indexed full text.
+            // everything downstream just falls back to abstract-only if
+            // this fails or the article turns out not to have indexed
+            // full text.
             let fullText: OpenAccessFullText | undefined;
             if (isOpenAccess && europePmc?.pmcid) {
               try {
@@ -273,12 +270,55 @@ export async function runIngestion(
               }
             }
 
+            // EBM appraisal signals (build brief follow-up: ARR/NNT,
+            // hard-vs-surrogate outcome, funding transparency, early
+            // stopping). All conservative — a missing/ambiguous signal
+            // yields UNCLEAR/UNKNOWN/undefined rather than a guess, and
+            // full-text sections (when available) take priority over the
+            // abstract alone since they're more likely to contain an
+            // explicit primary-outcome statement or funding statement.
+            const fullTextExtendedText = `${combinedText} ${fullText?.rawText ?? ""}`;
+            const outcomeType = classifyOutcomeType({
+              abstract: record.abstract,
+              abstractStructured: [...(record.abstractStructured ?? []), ...(fullText?.sections ?? [])],
+            });
+            const arrNnt = extractArrNnt(fullTextExtendedText);
+            const funding = classifyFunding({
+              fundingStatementFromFullText: fullText?.fundingStatement,
+              abstract: record.abstract,
+            });
+            const earlyStopping = detectEarlyStopping(fullTextExtendedText);
+
+            const scoring = computeImportance({
+              articleType,
+              isControlled,
+              isMulticenter,
+              isMultinational,
+              isBlinded,
+              sampleSize,
+              journalTier,
+              title: record.title,
+              abstract: record.abstract,
+              outcomeType,
+              wasStoppedEarly: earlyStopping.wasStoppedEarly,
+              stoppedEarlyReason: earlyStopping.reason,
+            });
+            const practiceImpact = derivePracticeImpact(articleType, scoring.score);
+
             const summaryInput = buildSummaryInputFromPubmedRecord({
               record,
               journalTier,
               articleType,
               sampleSize,
               fullText,
+              ebmFacts: {
+                outcomeType,
+                wasStoppedEarly: earlyStopping.wasStoppedEarly,
+                stoppedEarlyReason: earlyStopping.reason,
+                arrNnt,
+                fundingClassification: funding.classification,
+                fundingRawText: funding.rawText,
+              },
             });
             let summary: StructuredMedicalSummary | null = null;
             try {
@@ -317,6 +357,10 @@ export async function runIngestion(
                 status,
                 statusNote,
                 summary,
+                outcomeType,
+                arrNnt,
+                funding,
+                earlyStopping,
               },
             };
           } catch (err) {
@@ -395,6 +439,16 @@ export async function runIngestion(
             scoringFactorsJson: JSON.stringify(a.scoringFactors),
             practiceImpact: a.practiceImpact,
             practiceImpactReason: a.practiceImpactReason,
+            outcomeType: a.outcomeType,
+            arrPercent: a.arrNnt?.arrPercentPoints,
+            nntValue: a.arrNnt?.nnt,
+            nntDirection: a.arrNnt?.direction,
+            nntTreatmentRate: a.arrNnt?.treatmentRatePercent,
+            nntControlRate: a.arrNnt?.controlRatePercent,
+            fundingClassification: a.funding.classification,
+            fundingRawText: a.funding.rawText,
+            wasStoppedEarly: a.earlyStopping.wasStoppedEarly,
+            stoppedEarlyReason: a.earlyStopping.reason,
             status: a.status,
             statusNote: a.statusNote,
             publisherUrl: a.publisherUrl,

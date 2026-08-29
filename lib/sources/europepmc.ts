@@ -69,6 +69,7 @@ export async function fetchEuropePmcByPmid(pmid: string): Promise<EuropePmcRecor
 export interface OpenAccessFullText {
   rawText: string; // capped, plain-text concatenation of the article body — for LLM providers
   sections: { label: string; text: string }[]; // for label-based deterministic extraction
+  fundingStatement?: string; // from JATS <funding-group> — see lib/fundingClassification.ts
 }
 
 // Cap the raw text blob so free-tier LLM prompts stay within a sane token
@@ -117,6 +118,33 @@ function extractJatsSections(secNodes: JatsSecNode[]): { label: string; text: st
 }
 
 /**
+ * Extracts JATS <funding-group>/<award-group>/<funding-source> text from
+ * the article's front matter — the structured, reliable source for who
+ * funded the study (much more trustworthy than regex-scanning prose).
+ */
+function extractFundingStatement(articleNode: Record<string, unknown> | undefined): string | undefined {
+  const fundingGroup = (
+    (articleNode?.front as Record<string, unknown>)?.["article-meta"] as Record<string, unknown>
+  )?.["funding-group"];
+  if (!fundingGroup) return undefined;
+
+  const awardGroups = toArray(fundingGroup as Record<string, unknown> | Record<string, unknown>[]);
+  const sources = new Set<string>();
+  for (const group of awardGroups) {
+    const awardGroupNodes = toArray((group as Record<string, unknown>)["award-group"] as unknown);
+    const nodesToScan = awardGroupNodes.length > 0 ? awardGroupNodes : [group];
+    for (const node of nodesToScan) {
+      const fundingSources = toArray((node as Record<string, unknown>)["funding-source"] as unknown);
+      for (const fs of fundingSources) {
+        const text = textOfDeep(fs).trim();
+        if (text) sources.add(text);
+      }
+    }
+  }
+  return sources.size > 0 ? Array.from(sources).join("; ") : undefined;
+}
+
+/**
  * Fetches and parses an open-access article's full text from Europe PMC's
  * fullTextXML endpoint (JATS format). Returns undefined if the article
  * isn't actually available there (e.g. OA flag set but full text not yet
@@ -142,7 +170,9 @@ export async function fetchEuropePmcFullText(pmcid: string): Promise<OpenAccessF
       rawText = rawText.slice(0, MAX_RAW_TEXT_CHARS);
     }
 
-    return { rawText, sections };
+    const fundingStatement = extractFundingStatement(parsed?.article as Record<string, unknown> | undefined);
+
+    return { rawText, sections, fundingStatement };
   } catch {
     return undefined;
   }

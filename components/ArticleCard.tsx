@@ -1,6 +1,14 @@
 import Link from "next/link";
 import type { ArticleCardDTO } from "@/lib/queries";
-import { ARTICLE_TYPE_LABELS, IMPORTANCE_LABEL_META, SOURCE_TYPE_LABELS, STATUS_LABELS, formatDateTr } from "@/lib/display";
+import {
+  ARTICLE_TYPE_LABELS,
+  IMPORTANCE_LABEL_META,
+  SOURCE_TYPE_LABELS,
+  STATUS_LABELS,
+  OUTCOME_TYPE_LABELS,
+  EARLY_STOPPING_REASON_LABELS,
+  formatDateTr,
+} from "@/lib/display";
 import { BookmarkButton } from "./BookmarkButton";
 import { ReadToggle } from "./ReadToggle";
 
@@ -8,6 +16,8 @@ export function ArticleCard({ article }: { article: ArticleCardDTO }) {
   const importance = IMPORTANCE_LABEL_META[article.importanceLabel];
   const statusMeta = STATUS_LABELS[article.status];
   const typeLabel = ARTICLE_TYPE_LABELS[article.articleType] ?? article.articleType;
+  const outcomeMeta = OUTCOME_TYPE_LABELS[article.outcomeType];
+  const isCautionaryStop = article.wasStoppedEarly && article.stoppedEarlyReason !== "FUTILITY";
 
   return (
     <article className="group rounded-lg border border-border bg-surface p-4 sm:p-5 hover:border-foreground/20 transition-colors">
@@ -62,6 +72,22 @@ export function ArticleCard({ article }: { article: ArticleCardDTO }) {
           </span>
         )}
         <span className="text-[11px] text-muted-foreground">Önem puanı: {Math.round(article.importanceScore)}/100</span>
+        {article.outcomeType === "SURROGATE" && outcomeMeta && (
+          <span
+            className={`text-[11px] border rounded px-1.5 py-0.5 ${outcomeMeta.className}`}
+            title={outcomeMeta.description}
+          >
+            ⚠ {outcomeMeta.text}
+          </span>
+        )}
+        {isCautionaryStop && (
+          <span
+            className="text-[11px] border border-amber-600/30 text-amber-700 dark:text-amber-400 rounded px-1.5 py-0.5"
+            title={`Çalışma ${EARLY_STOPPING_REASON_LABELS[article.stoppedEarlyReason ?? "UNSPECIFIED"]}.`}
+          >
+            ⚠ Erken durduruldu
+          </span>
+        )}
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2 pt-3 border-t border-border">

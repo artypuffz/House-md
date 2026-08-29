@@ -78,3 +78,33 @@ export const STATUS_LABELS: Record<string, { text: string; className: string } |
 export function formatDateTr(d: Date): string {
   return new Date(d).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
 }
+
+// --- EBM appraisal display metadata ---------------------------------------
+
+export const OUTCOME_TYPE_LABELS: Record<string, { text: string; className: string; description: string } | undefined> = {
+  HARD_CLINICAL: {
+    text: "Sert Klinik Sonlanım",
+    className: "text-emerald-700 dark:text-emerald-400 border-emerald-600/30",
+    description: "Birincil sonlanım noktası hasta için doğrudan önemli (ölüm, hastane yatışı vb.).",
+  },
+  SURROGATE: {
+    text: "Surrogate Sonlanım",
+    className: "text-amber-700 dark:text-amber-400 border-amber-600/30",
+    description: "Birincil sonlanım noktası bir surrogate/biyobelirteç ölçümü — dikkatli yorumlayın.",
+  },
+  // UNCLEAR intentionally has no badge — nothing meaningful to show.
+};
+
+export const FUNDING_CLASSIFICATION_LABELS: Record<string, { text: string; className: string } | undefined> = {
+  INDUSTRY: { text: "Endüstri Finansmanlı", className: "text-amber-700 dark:text-amber-400" },
+  PUBLIC_NONPROFIT: { text: "Kamu / Kâr Amacı Gütmeyen Finansman", className: "text-emerald-700 dark:text-emerald-400" },
+  MIXED: { text: "Karma Finansman (Endüstri + Kamu)", className: "text-amber-700 dark:text-amber-400" },
+  // UNKNOWN intentionally has no badge.
+};
+
+export const EARLY_STOPPING_REASON_LABELS: Record<string, string> = {
+  EFFICACY: "fayda nedeniyle erken durduruldu — etki büyüklüğü abartılmış olabilir",
+  FUTILITY: "etkisizlik nedeniyle erken durduruldu",
+  SAFETY: "güvenlik endişesi nedeniyle erken durduruldu",
+  UNSPECIFIED: "erken durduruldu (neden belirtilmemiş)",
+};

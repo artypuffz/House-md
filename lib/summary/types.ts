@@ -33,6 +33,26 @@ export const SummaryInputSchema = z.object({
   // Only ever populated with legally obtained open-access text. Unused by
   // the default deterministic provider in v1; wired for future providers.
   openAccessFullText: z.string().optional(),
+
+  // EBM appraisal facts — pre-computed deterministically upstream (see
+  // lib/outcomeClassification.ts, lib/fundingClassification.ts,
+  // lib/statistics.ts, detectEarlyStopping() in lib/classification.ts).
+  // Providers may reference these as established FACTS in their narrative
+  // output, but must never guess/override them.
+  outcomeType: z.enum(["HARD_CLINICAL", "SURROGATE", "UNCLEAR"]).optional(),
+  wasStoppedEarly: z.boolean().optional(),
+  stoppedEarlyReason: z.enum(["EFFICACY", "FUTILITY", "SAFETY", "UNSPECIFIED"]).optional(),
+  arrNnt: z
+    .object({
+      treatmentRatePercent: z.number(),
+      controlRatePercent: z.number(),
+      arrPercentPoints: z.number(),
+      nnt: z.number(),
+      direction: z.enum(["BENEFIT", "HARM"]),
+    })
+    .optional(),
+  fundingClassification: z.enum(["INDUSTRY", "PUBLIC_NONPROFIT", "MIXED", "UNKNOWN"]).optional(),
+  fundingRawText: z.string().optional(),
 });
 
 export type SummaryInput = z.infer<typeof SummaryInputSchema>;

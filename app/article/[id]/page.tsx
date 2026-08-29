@@ -7,6 +7,9 @@ import {
   PRACTICE_IMPACT_LABELS,
   SOURCE_TYPE_LABELS,
   STATUS_LABELS,
+  OUTCOME_TYPE_LABELS,
+  FUNDING_CLASSIFICATION_LABELS,
+  EARLY_STOPPING_REASON_LABELS,
   formatDateTr,
 } from "@/lib/display";
 import { BookmarkButton } from "@/components/BookmarkButton";
@@ -30,6 +33,9 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
   const statusMeta = STATUS_LABELS[article.status];
   const practiceImpact = PRACTICE_IMPACT_LABELS[article.practiceImpact];
   const typeLabel = ARTICLE_TYPE_LABELS[article.articleType] ?? article.articleType;
+  const outcomeMeta = OUTCOME_TYPE_LABELS[article.outcomeType];
+  const fundingMeta = FUNDING_CLASSIFICATION_LABELS[article.fundingClassification];
+  const hasNnt = article.nntValue !== null && article.nntDirection !== null;
   const summary = article.summaries.find((s) => s.isCurrent) ?? article.summaries[0];
   const scoringFactors: ScoringFactor[] = JSON.parse(article.scoringFactorsJson);
   const authors = article.authors.map((a) => a.author.fullName);
@@ -47,10 +53,21 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
         </div>
       )}
 
+      {article.wasStoppedEarly && (
+        <div className="mt-4 rounded-md px-4 py-3 text-sm font-semibold bg-amber-600/15 text-amber-800 dark:text-amber-300 border border-amber-600/30">
+          ⚠ Çalışma {EARLY_STOPPING_REASON_LABELS[article.stoppedEarlyReason ?? "UNSPECIFIED"]}.
+        </div>
+      )}
+
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {importance && (
           <span className={`inline-flex items-center rounded px-2 py-0.5 text-[11px] font-bold tracking-wide ${importance.badgeClass}`}>
             {importance.text}
+          </span>
+        )}
+        {outcomeMeta && (
+          <span className={`inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold border ${outcomeMeta.className}`}>
+            {outcomeMeta.text}
           </span>
         )}
         <span className="text-xs text-muted-foreground">{importance?.description}</span>
@@ -131,6 +148,27 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
           <SummarySection title="Karşılaştırma" content={summary.comparator} />
           <SummarySection title="Birincil Sonlanım Noktası" content={summary.primaryOutcome} />
           <SummarySection title="Ana Bulgular" content={summary.mainResults} />
+
+          {hasNnt && (
+            <div className="rounded-lg border border-border p-4">
+              <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">
+                Etki Büyüklüğü (Tahmini)
+              </h3>
+              <p className="text-sm leading-relaxed">
+                Mutlak risk farkı: <span className="font-medium tabular-nums">{article.arrPercent!.toFixed(1)} puan</span>
+                {" "}({article.nntTreatmentRate}% vs {article.nntControlRate}%)
+                {" · "}
+                {article.nntDirection === "BENEFIT" ? "NNT" : "NNH"}
+                {" ≈ "}
+                <span className="font-medium tabular-nums">{article.nntValue}</span>
+              </p>
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                Bu değer, kaynak metindeki iki grup olay oranından basit bir metin çıkarımıyla hesaplanmıştır — doğrulanmış
+                bir istatistik değildir, orijinal kaynaktan mutlaka teyit edin.
+              </p>
+            </div>
+          )}
+
           <SummarySection title="Klinik Çıkarım" content={summary.clinicalTakeaway} />
 
           <div className="rounded-lg border border-border p-4">
@@ -140,6 +178,18 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
               <p className="mt-1 text-sm text-muted-foreground">{article.practiceImpactReason}</p>
             )}
           </div>
+
+          {(article.fundingRawText || fundingMeta) && (
+            <div className="rounded-lg border border-border p-4">
+              <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">Finansman</h3>
+              {fundingMeta && (
+                <p className={`text-sm font-semibold ${fundingMeta.className}`}>{fundingMeta.text}</p>
+              )}
+              {article.fundingRawText && (
+                <p className="mt-1 text-sm text-muted-foreground">Kaynakta belirtilen: &ldquo;{article.fundingRawText}&rdquo;</p>
+              )}
+            </div>
+          )}
 
           {summary.limitations && <SummarySection title="Kısıtlılıklar" content={summary.limitations} />}
 

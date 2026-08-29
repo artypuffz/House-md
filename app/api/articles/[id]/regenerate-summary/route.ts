@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSummaryProvider, StructuredMedicalSummarySchema } from "@/lib/summary";
-import { buildSummaryInputFromStoredArticle } from "@/lib/ingestion/summaryInput";
+import { buildSummaryInputFromStoredArticle, ebmFactsFromArticle } from "@/lib/ingestion/summaryInput";
 import { fetchEuropePmcFullText } from "@/lib/sources/europepmc";
 
 export const maxDuration = 60;
@@ -26,7 +26,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
       ? await fetchEuropePmcFullText(article.pmcid).catch(() => undefined)
       : undefined;
 
-  const input = buildSummaryInputFromStoredArticle(article, pubmedRaw, fullText);
+  const input = buildSummaryInputFromStoredArticle(article, pubmedRaw, fullText, ebmFactsFromArticle(article));
   const provider = getSummaryProvider();
 
   try {

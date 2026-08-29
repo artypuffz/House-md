@@ -66,6 +66,18 @@ export const SCORING_WEIGHTS = {
     UNRANKED: 0,
   } as Record<string, number>,
 
+  // --- EBM appraisal penalties (see lib/outcomeClassification.ts, ---
+  // --- detectEarlyStopping() in lib/classification.ts) ---
+  // A surrogate/biomarker primary outcome is weaker evidence of
+  // patient-important benefit than a hard clinical endpoint — penalized,
+  // not just "not bonused", to keep it from outranking hard-endpoint
+  // studies with a similar base score.
+  surrogateOutcomePenalty: -6,
+  // Trials stopped early for efficacy are a well-documented source of
+  // inflated effect sizes. Futility/safety stops aren't penalized here —
+  // they're a different (non-inflationary) situation, just flagged in UI.
+  stoppedEarlyForEfficacyPenalty: -5,
+
   // --- Caps ---
   maxScore: 100,
 

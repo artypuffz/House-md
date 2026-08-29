@@ -9,7 +9,19 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 
 const SAMPLE_JATS = `<?xml version="1.0"?>
 <article>
-  <front><article-meta><title-group><article-title>A Study</article-title></title-group></article-meta></front>
+  <front>
+    <article-meta>
+      <title-group><article-title>A Study</article-title></title-group>
+      <funding-group>
+        <award-group>
+          <funding-source>Pfizer</funding-source>
+        </award-group>
+        <award-group>
+          <funding-source>National Institutes of Health</funding-source>
+        </award-group>
+      </funding-group>
+    </article-meta>
+  </front>
   <body>
     <sec sec-type="intro">
       <title>Introduction</title>
@@ -69,6 +81,26 @@ describe("fetchEuropePmcFullText", () => {
 
     const limitations = result!.sections.find((s) => s.label === "Limitations");
     expect(limitations?.text).toContain("excluded patients over 85");
+  });
+
+  it("extracts a funding statement from JATS <funding-group>", async () => {
+    global.fetch = vi.fn().mockResolvedValue(mockXmlResponse(SAMPLE_JATS)) as unknown as typeof fetch;
+
+    const { fetchEuropePmcFullText } = await import("@/lib/sources/europepmc");
+    const result = await fetchEuropePmcFullText("PMC1234567");
+
+    expect(result?.fundingStatement).toContain("Pfizer");
+    expect(result?.fundingStatement).toContain("National Institutes of Health");
+  });
+
+  it("leaves fundingStatement undefined when there's no <funding-group>", async () => {
+    const xmlWithoutFunding = `<article><body><sec><title>Results</title><p>Some result.</p></sec></body></article>`;
+    global.fetch = vi.fn().mockResolvedValue(mockXmlResponse(xmlWithoutFunding)) as unknown as typeof fetch;
+
+    const { fetchEuropePmcFullText } = await import("@/lib/sources/europepmc");
+    const result = await fetchEuropePmcFullText("PMC1234567");
+
+    expect(result?.fundingStatement).toBeUndefined();
   });
 
   it("strips inline markup tags while keeping their text content", async () => {

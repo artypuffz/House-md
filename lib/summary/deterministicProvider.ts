@@ -17,6 +17,42 @@ import {
 const PROVIDER_NAME = "deterministic";
 const PROVIDER_VERSION = "1.0.0";
 
+// Factual, deterministic caution notes derived from pre-computed EBM
+// appraisal facts (see lib/outcomeClassification.ts,
+// lib/fundingClassification.ts, lib/statistics.ts, detectEarlyStopping()
+// in lib/classification.ts). These are never guessed here — they only
+// restate what was already established upstream, so appending them is
+// safe under the anti-hallucination policy.
+function buildEbmCautionNotes(input: SummaryInput): string[] {
+  const notes: string[] = [];
+
+  if (input.outcomeType === "SURROGATE") {
+    notes.push(
+      "Birincil sonlanım noktası bir surrogate/biyobelirteç ölçümüdür; hasta için doğrudan önemli bir sonuç (ölüm, hastane yatışı vb.) değildir."
+    );
+  }
+
+  if (input.wasStoppedEarly) {
+    const reasonText =
+      input.stoppedEarlyReason === "EFFICACY"
+        ? "fayda nedeniyle erken durdurulmuş — bu tür çalışmalarda etki büyüklüğü abartılmış olabilir"
+        : input.stoppedEarlyReason === "FUTILITY"
+        ? "etkisizlik (fayda görülmemesi) nedeniyle erken durdurulmuş"
+        : input.stoppedEarlyReason === "SAFETY"
+        ? "güvenlik endişesi nedeniyle erken durdurulmuş"
+        : "erken durdurulmuş";
+    notes.push(`Çalışma ${reasonText}.`);
+  }
+
+  if (input.fundingClassification === "INDUSTRY") {
+    notes.push("Çalışma endüstri (ilaç/cihaz şirketi) finansmanı ile yürütülmüştür.");
+  } else if (input.fundingClassification === "MIXED") {
+    notes.push("Çalışma hem endüstri hem de kamu/kâr amacı gütmeyen kaynaklardan finanse edilmiştir.");
+  }
+
+  return notes;
+}
+
 const SECTION_ALIASES: Record<string, string[]> = {
   background: ["background", "objective", "objectives", "purpose", "aim", "aims", "introduction", "rationale"],
   methods: ["methods", "method", "design", "setting", "participants", "patients", "population"],
@@ -138,7 +174,11 @@ export const DeterministicSummaryProvider: SummaryProvider = {
         : input.journalTier === "B"
         ? "etkili bir uzmanlık dergisi"
         : "bir tıp dergisi";
-    const whyItMatters = `Bu makale, ${input.journal} (${tierNote}) dergisinde yayımlanmış bir ${typeLabel} niteliğindedir. (Bu ifade yalnızca kaynak/tür bilgisine dayanır; klinik önem değerlendirmesi için "Bu Çalışma Neden Öncelikli?" bölümüne bakınız.)`;
+    const cautionNotes = buildEbmCautionNotes(input);
+    const whyItMatters = [
+      `Bu makale, ${input.journal} (${tierNote}) dergisinde yayımlanmış bir ${typeLabel} niteliğindedir. (Bu ifade yalnızca kaynak/tür bilgisine dayanır; klinik önem değerlendirmesi için "Bu Çalışma Neden Öncelikli?" bölümüne bakınız.)`,
+      ...cautionNotes,
+    ].join(" ");
 
     const studyDesign = buildStudyDesign(input);
 

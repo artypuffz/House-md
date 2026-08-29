@@ -6,7 +6,7 @@
 
 import { prisma } from "@/lib/db";
 import { getSummaryProvider, StructuredMedicalSummarySchema } from "@/lib/summary";
-import { buildSummaryInputFromStoredArticle } from "@/lib/ingestion/summaryInput";
+import { buildSummaryInputFromStoredArticle, ebmFactsFromArticle } from "@/lib/ingestion/summaryInput";
 import { fetchEuropePmcFullText } from "@/lib/sources/europepmc";
 
 async function main() {
@@ -33,7 +33,7 @@ async function main() {
       article.isOpenAccess && article.pmcid
         ? await fetchEuropePmcFullText(article.pmcid).catch(() => undefined)
         : undefined;
-    const input = buildSummaryInputFromStoredArticle(article, pubmedRaw, fullText);
+    const input = buildSummaryInputFromStoredArticle(article, pubmedRaw, fullText, ebmFactsFromArticle(article));
 
     try {
       const raw = await provider.generateSummary(input);

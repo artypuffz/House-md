@@ -123,6 +123,44 @@ conservative: only an explicit guideline/consensus document is auto-marked
 `YES`. A high score alone never implies `YES` — see
 `derivePracticeImpact()` in `lib/scoring.ts`.
 
+### EBM appraisal signals
+
+Four additional, conservative heuristics feed into scoring and are shown
+directly on the article card/detail page — never guessed when the source
+data is ambiguous:
+
+- **Absolute Risk Reduction / NNT (NNH)** (`lib/statistics.ts`) — relative
+  measures (hazard ratio, relative risk) alone can overstate clinical
+  significance. Only computed when the source text has an unambiguous
+  "occurred in X% ... versus Y% ..." event-rate sentence (a single,
+  clear match — zero or multiple candidate matches both yield nothing,
+  and reduction/response-percentage phrasing like "reduced by X% versus
+  Y%" is deliberately excluded, since higher isn't always worse there).
+- **Hard clinical vs. surrogate outcome** (`lib/outcomeClassification.ts`)
+  — a trial measuring death/hospitalization/stroke is stronger evidence of
+  patient-important benefit than one measuring a biomarker (LDL, HbA1c,
+  tumor size, …). Surrogate outcomes get a small scoring penalty and a
+  cautionary badge. Only classifies when the primary outcome can actually
+  be isolated (a labeled section or an explicit "primary outcome/endpoint
+  was ..." sentence) — never by scanning the whole abstract, which risks
+  false positives from background/rationale text.
+- **Funding / conflict-of-interest transparency**
+  (`lib/fundingClassification.ts`) — industry-sponsored trials have a
+  documented tendency toward more favorable reported effect sizes. Prefers
+  Europe PMC's structured JATS `<funding-group>` (reliable) over a
+  regex fallback on the abstract, and always keeps the verbatim funding
+  statement alongside any classification label.
+- **Early trial termination** (`detectEarlyStopping()` in
+  `lib/classification.ts`) — trials stopped early for efficacy tend to
+  overestimate effect size; this is flagged prominently (a scoring
+  penalty + a banner on the detail page) but futility/safety stops are
+  not penalized, since they're a different (non-inflationary) situation.
+
+All four facts are also passed into `SummaryInput` (see
+`docs/SUMMARIZATION.md`) so both the deterministic and LLM-backed
+providers can reference them as established facts in the narrative
+summary — never invent or override them.
+
 ## Summary architecture
 
 Fully documented in **[`docs/SUMMARIZATION.md`](docs/SUMMARIZATION.md)** —

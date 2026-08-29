@@ -157,3 +157,38 @@ export function detectControlled(text: string): boolean {
 export function detectBlinded(text: string): boolean {
   return textIncludesAny(text, ["double-blind", "double blind", "single-blind", "single blind", "triple-blind"]);
 }
+
+// Trials stopped early (for efficacy, futility, or safety) are a
+// well-documented source of overestimated effect sizes — the early data
+// that triggers stopping is, almost by definition, more extreme than the
+// trial's true underlying effect would show with full follow-up. This is
+// exactly the kind of caution a careful reader wants surfaced, not buried.
+export type EarlyStoppingReason = "EFFICACY" | "FUTILITY" | "SAFETY" | "UNSPECIFIED";
+
+export interface EarlyStoppingResult {
+  wasStoppedEarly: boolean;
+  reason?: EarlyStoppingReason;
+}
+
+const EARLY_STOPPING_PHRASES = [
+  "stopped early", "terminated early", "halted early", "trial was stopped",
+  "study was terminated", "discontinued early", "early termination",
+  "stopped after an interim analysis", "stopped following an interim analysis",
+  "stopped after the interim analysis",
+];
+
+export function detectEarlyStopping(text: string): EarlyStoppingResult {
+  const lower = text.toLowerCase();
+  const wasStoppedEarly = EARLY_STOPPING_PHRASES.some((p) => lower.includes(p));
+  if (!wasStoppedEarly) return { wasStoppedEarly: false };
+
+  let reason: EarlyStoppingReason = "UNSPECIFIED";
+  if (textIncludesAny(lower, ["for efficacy", "for benefit", "due to efficacy", "overwhelming efficacy", "for superior efficacy"])) {
+    reason = "EFFICACY";
+  } else if (textIncludesAny(lower, ["for futility", "due to futility"])) {
+    reason = "FUTILITY";
+  } else if (textIncludesAny(lower, ["for safety", "for harm", "safety concerns", "due to safety"])) {
+    reason = "SAFETY";
+  }
+  return { wasStoppedEarly: true, reason };
+}

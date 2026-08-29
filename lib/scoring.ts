@@ -5,7 +5,8 @@
 // lib/config/scoring.ts so they stay editable in one place.
 
 import { SCORING_WEIGHTS } from "./config/scoring";
-import type { ArticleType } from "./classification";
+import type { ArticleType, EarlyStoppingReason } from "./classification";
+import type { OutcomeType } from "./outcomeClassification";
 
 export interface ScoringFactor {
   factor: string;
@@ -23,6 +24,9 @@ export interface ScoringInput {
   journalTier: "A" | "B" | "UNRANKED";
   title: string;
   abstract?: string;
+  outcomeType?: OutcomeType;
+  wasStoppedEarly?: boolean;
+  stoppedEarlyReason?: EarlyStoppingReason;
 }
 
 export interface ScoringResult {
@@ -95,6 +99,22 @@ export function computeImportance(input: ScoringInput): ScoringResult {
         input.journalTier === "A"
           ? "Geniş etkili, üst düzey genel tıp dergisi (editoryal sınıflandırma)."
           : "Etkili bir uzmanlık dergisi (editoryal sınıflandırma).",
+    });
+  }
+
+  if (input.outcomeType === "SURROGATE") {
+    factors.push({
+      factor: "Surrogate sonlanım noktası",
+      points: w.surrogateOutcomePenalty,
+      explanation: "Birincil sonlanım noktası hasta-merkezli değil, bir surrogate/biyobelirteç ölçümü.",
+    });
+  }
+
+  if (input.wasStoppedEarly && input.stoppedEarlyReason === "EFFICACY") {
+    factors.push({
+      factor: "Erken sonlandırma (fayda için)",
+      points: w.stoppedEarlyForEfficacyPenalty,
+      explanation: "Çalışma fayda nedeniyle erken durdurulmuş; etki büyüklüğü abartılmış olabilir.",
     });
   }
 

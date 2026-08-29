@@ -80,8 +80,25 @@ Defined and validated at runtime with Zod in `lib/summary/types.ts`:
   isMultinational: boolean;
   isBlinded: boolean;
   openAccessFullText?: string;      // only ever legally-obtained OA text
+
+  // EBM appraisal facts — pre-computed deterministically upstream (never
+  // by the provider itself). See "EBM appraisal signals" in README.md.
+  outcomeType?: "HARD_CLINICAL" | "SURROGATE" | "UNCLEAR";
+  wasStoppedEarly?: boolean;
+  stoppedEarlyReason?: "EFFICACY" | "FUTILITY" | "SAFETY" | "UNSPECIFIED";
+  arrNnt?: { treatmentRatePercent: number; controlRatePercent: number; arrPercentPoints: number; nnt: number; direction: "BENEFIT" | "HARM" };
+  fundingClassification?: "INDUSTRY" | "PUBLIC_NONPROFIT" | "MIXED" | "UNKNOWN";
+  fundingRawText?: string;
 }
 ```
+
+A provider MAY reference the EBM appraisal facts above as established
+facts in its narrative output (e.g. "bu bir surrogate sonlanım noktasıdır"
+in `whyItMatters`) — both shipped providers do — but must never guess or
+override them; they're computed once, upstream, by dedicated modules
+(`lib/statistics.ts`, `lib/outcomeClassification.ts`,
+`lib/fundingClassification.ts`, `detectEarlyStopping()` in
+`lib/classification.ts`), not by the summarizer itself.
 
 **`openAccessFullText` is populated automatically** (not hypothetical) when
 Europe PMC reports the article as open access and its `fullTextXML`

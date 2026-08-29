@@ -62,7 +62,8 @@ KURALLAR (kesinlikle uy):
 3. Bir bilgi kaynakta yoksa, o alan için tam olarak şu metni yaz: "${NOT_STATED}"
 4. Çıktı dili Türkçe olmalı; ancak "hazard ratio", "primary endpoint", "overall survival" gibi tıbbi terimler İngilizce doğal kalabilir — zorla çevirme.
 5. "limitations" alanını SADECE kaynak metinde açıkça bir kısıtlılık/limitation belirtilmişse doldur; aksi halde bu alanı hiç yazma (null bırak).
-6. Sadece geçerli JSON döndür, başka hiçbir açıklama/yorum ekleme.
+6. Sana "ÖNCEDEN HESAPLANMIŞ EBM BULGULARI" olarak verilen bilgiler (surrogate sonlanım noktası, erken durdurma, finansman kaynağı gibi) sistem tarafından deterministik olarak zaten hesaplanmıştır — bunlar KESİN OLGULARDIR, sen bunları uydurmuyorsun, sadece "whyItMatters" veya "clinicalTakeaway" alanında doğal bir cümleyle belirtebilirsin. Bu bulgular verilmemişse (yok/UNCLEAR/UNKNOWN ise) hiçbir şey uydurma, hiç bahsetme.
+7. Sadece geçerli JSON döndür, başka hiçbir açıklama/yorum ekleme.
 
 Beklenen JSON şeması (tüm alanlar string veya null, "bottomLine" zorunlu):
 {
@@ -78,6 +79,37 @@ Beklenen JSON şeması (tüm alanlar string veya null, "bottomLine" zorunlu):
   "limitations": string | null
 }`;
 
+  const ebmFactLines: string[] = [];
+  if (input.outcomeType === "SURROGATE") {
+    ebmFactLines.push("- Birincil sonlanım noktası bir surrogate/biyobelirteç ölçümüdür (hasta-merkezli sert bir klinik sonlanım değildir).");
+  } else if (input.outcomeType === "HARD_CLINICAL") {
+    ebmFactLines.push("- Birincil sonlanım noktası hasta-merkezli sert bir klinik sonlanımdır (ölüm, hastane yatışı vb. gibi).");
+  }
+  if (input.wasStoppedEarly) {
+    const reasonTr =
+      input.stoppedEarlyReason === "EFFICACY"
+        ? "fayda nedeniyle"
+        : input.stoppedEarlyReason === "FUTILITY"
+        ? "etkisizlik nedeniyle"
+        : input.stoppedEarlyReason === "SAFETY"
+        ? "güvenlik endişesi nedeniyle"
+        : "belirtilmeyen bir nedenle";
+    ebmFactLines.push(`- Çalışma ${reasonTr} erken durdurulmuştur.`);
+  }
+  if (input.fundingClassification === "INDUSTRY") {
+    ebmFactLines.push("- Çalışma endüstri (ilaç/cihaz şirketi) finansmanı ile yürütülmüştür.");
+  } else if (input.fundingClassification === "MIXED") {
+    ebmFactLines.push("- Çalışma hem endüstri hem kamu/kâr amacı gütmeyen kaynaklardan finanse edilmiştir.");
+  }
+  if (input.arrNnt) {
+    const nntLabel = input.arrNnt.direction === "BENEFIT" ? "NNT" : "NNH";
+    ebmFactLines.push(
+      `- Tahmini mutlak risk farkı: ${input.arrNnt.arrPercentPoints.toFixed(1)} puan (${input.arrNnt.treatmentRatePercent}% vs ${input.arrNnt.controlRatePercent}%), ${nntLabel} ≈ ${input.arrNnt.nnt}.`
+    );
+  }
+  const ebmFactsBlock =
+    ebmFactLines.length > 0 ? `\n\nÖNCEDEN HESAPLANMIŞ EBM BULGULARI (kesin olgular):\n${ebmFactLines.join("\n")}` : "";
+
   const user = `BAŞLIK: ${input.title}
 
 DERGİ: ${input.journal} (katman: ${input.journalTier})
@@ -85,7 +117,7 @@ DERGİ: ${input.journal} (katman: ${input.journalTier})
 MeSH TERİMLERİ: ${input.meshTerms.join(", ") || "yok"}
 PUBMED YAYIN TÜRLERİ: ${input.publicationTypes.join(", ") || "yok"}
 ÖRNEKLEM BÜYÜKLÜĞÜ (varsa): ${input.sampleSize ?? "belirtilmemiş"}
-TASARIM BAYRAKLARI: randomize=${input.isRandomized}, kontrollü=${input.isControlled}, çok merkezli=${input.isMulticenter}, çok uluslu=${input.isMultinational}, kör=${input.isBlinded}
+TASARIM BAYRAKLARI: randomize=${input.isRandomized}, kontrollü=${input.isControlled}, çok merkezli=${input.isMulticenter}, çok uluslu=${input.isMultinational}, kör=${input.isBlinded}${ebmFactsBlock}
 
 ÖZET METNİ (kaynak):
 ${input.openAccessFullText ?? input.abstract ?? "(Bu makale için özet/abstract mevcut değil — yalnızca başlık ve üst veriye dayanarak, uydurmadan doldur.)"}`;

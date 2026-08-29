@@ -69,6 +69,21 @@ model Article {
   practiceImpact       String  @default("UNCLEAR") // YES | POSSIBLY | NOT_YET | UNCLEAR
   practiceImpactReason String?
 
+  // EBM appraisal signals — all conservative/heuristic, see lib/statistics.ts,
+  // lib/outcomeClassification.ts, lib/fundingClassification.ts, and
+  // detectEarlyStopping() in lib/classification.ts. Any field left null
+  // means "could not be determined from source data" — never guessed.
+  outcomeType         String  @default("UNCLEAR") // HARD_CLINICAL | SURROGATE | UNCLEAR
+  arrPercent          Float? // absolute risk reduction, in percentage points
+  nntValue            Int? // number needed to treat (or harm)
+  nntDirection        String? // BENEFIT | HARM
+  nntTreatmentRate    Float? // raw extracted treatment-arm event rate (%) used in the NNT calc
+  nntControlRate      Float? // raw extracted control-arm event rate (%) used in the NNT calc
+  fundingClassification String @default("UNKNOWN") // INDUSTRY | PUBLIC_NONPROFIT | MIXED | UNKNOWN
+  fundingRawText      String? // verbatim funding statement from the source, when found
+  wasStoppedEarly     Boolean @default(false)
+  stoppedEarlyReason  String? // EFFICACY | FUTILITY | SAFETY | UNSPECIFIED
+
   // Status / integrity
   status     String  @default("NORMAL") // NORMAL | CORRECTED | CORRECTION_PUBLISHED | RETRACTED | EXPRESSION_OF_CONCERN
   statusNote String?

@@ -6,6 +6,7 @@ import {
   detectMultinational,
   detectControlled,
   detectBlinded,
+  detectEarlyStopping,
 } from "@/lib/classification";
 
 describe("classifyArticleType", () => {
@@ -89,5 +90,37 @@ describe("design flag detectors", () => {
   it("detects blinding but does not misclassify open-label as blinded", () => {
     expect(detectBlinded("a double-blind trial")).toBe(true);
     expect(detectBlinded("an open-label trial")).toBe(false);
+  });
+});
+
+describe("detectEarlyStopping", () => {
+  it("detects a trial stopped early for efficacy", () => {
+    const r = detectEarlyStopping("The trial was stopped early for efficacy after the interim analysis.");
+    expect(r.wasStoppedEarly).toBe(true);
+    expect(r.reason).toBe("EFFICACY");
+  });
+
+  it("detects a trial stopped early for futility", () => {
+    const r = detectEarlyStopping("The study was terminated early for futility.");
+    expect(r.wasStoppedEarly).toBe(true);
+    expect(r.reason).toBe("FUTILITY");
+  });
+
+  it("detects a trial stopped for safety concerns", () => {
+    const r = detectEarlyStopping("Enrollment was halted early due to safety concerns in the treatment arm.");
+    expect(r.wasStoppedEarly).toBe(true);
+    expect(r.reason).toBe("SAFETY");
+  });
+
+  it("marks reason UNSPECIFIED when stopped early but no reason keyword is present", () => {
+    const r = detectEarlyStopping("The trial was stopped early.");
+    expect(r.wasStoppedEarly).toBe(true);
+    expect(r.reason).toBe("UNSPECIFIED");
+  });
+
+  it("returns wasStoppedEarly=false for a trial that completed as planned", () => {
+    const r = detectEarlyStopping("The trial completed enrollment and follow-up as planned.");
+    expect(r.wasStoppedEarly).toBe(false);
+    expect(r.reason).toBeUndefined();
   });
 });

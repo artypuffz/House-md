@@ -35,6 +35,10 @@ export interface ArticleCardDTO {
   isRead: boolean;
   pubmedUrl: string | null;
   publisherUrl: string | null;
+  outcomeType: string;
+  wasStoppedEarly: boolean;
+  stoppedEarlyReason: string | null;
+  fundingClassification: string;
 }
 
 export function toArticleCardDTO(article: ArticleWithRelations): ArticleCardDTO {
@@ -58,6 +62,10 @@ export function toArticleCardDTO(article: ArticleWithRelations): ArticleCardDTO 
     isRead: article.readStatus?.isRead ?? false,
     pubmedUrl: article.pubmedUrl,
     publisherUrl: article.publisherUrl,
+    outcomeType: article.outcomeType,
+    wasStoppedEarly: article.wasStoppedEarly,
+    stoppedEarlyReason: article.stoppedEarlyReason,
+    fundingClassification: article.fundingClassification,
   };
 }
 

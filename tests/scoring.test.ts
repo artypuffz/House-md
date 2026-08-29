@@ -107,3 +107,40 @@ describe("derivePracticeImpact", () => {
     expect(r.practiceImpactReason.length).toBeGreaterThan(0);
   });
 });
+
+describe("computeImportance EBM appraisal penalties", () => {
+  const base = {
+    articleType: "RCT_PHASE_3" as const,
+    isControlled: true,
+    isMulticenter: true,
+    isMultinational: false,
+    isBlinded: true,
+    sampleSize: 5000,
+    journalTier: "A" as const,
+    title: "t",
+  };
+
+  it("scores lower for a surrogate-outcome trial than an otherwise identical hard-outcome trial", () => {
+    const hard = computeImportance({ ...base, outcomeType: "HARD_CLINICAL" });
+    const surrogate = computeImportance({ ...base, outcomeType: "SURROGATE" });
+    expect(surrogate.score).toBeLessThan(hard.score);
+  });
+
+  it("does not penalize when outcome type is UNCLEAR or unspecified", () => {
+    const unclear = computeImportance({ ...base, outcomeType: "UNCLEAR" });
+    const unspecified = computeImportance(base);
+    expect(unclear.score).toBe(unspecified.score);
+  });
+
+  it("scores lower for a trial stopped early for efficacy", () => {
+    const normal = computeImportance(base);
+    const stoppedEarly = computeImportance({ ...base, wasStoppedEarly: true, stoppedEarlyReason: "EFFICACY" });
+    expect(stoppedEarly.score).toBeLessThan(normal.score);
+  });
+
+  it("does not penalize a trial stopped early for futility or safety (different situation)", () => {
+    const normal = computeImportance(base);
+    const stoppedFutility = computeImportance({ ...base, wasStoppedEarly: true, stoppedEarlyReason: "FUTILITY" });
+    expect(stoppedFutility.score).toBe(normal.score);
+  });
+});
