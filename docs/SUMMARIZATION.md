@@ -11,18 +11,36 @@ behind a single interface (`lib/summary/types.ts`). The application never
 talks to a specific vendor or model directly; it only calls
 `getSummaryProvider().generateSummary(input)`.
 
-The default and only provider shipped in v1 is the
-**`DeterministicSummaryProvider`** (`lib/summary/deterministicProvider.ts`):
-a rule-based, zero-cost summarizer that requires no API key and no network
-call. It organizes PubMed's structured abstract sections (when the source
-abstract has `Background:` / `Methods:` / `Results:` / `Conclusion:` style
-labels) into the app's structured summary schema. When information isn't
-present in the source, it says so explicitly
-(`"Kaynak veride belirtilmemiş."`) instead of inventing anything — see
-§7 "Anti-hallucination rules" below.
+Two providers ship out of the box:
 
-This means **the whole application works with $0 and no LLM API key**, by
-design.
+- **`DeterministicSummaryProvider`** (`lib/summary/deterministicProvider.ts`,
+  the default): a rule-based, zero-cost summarizer that requires no API key
+  and no network call. It organizes PubMed's structured abstract sections
+  (when the source abstract has `Background:` / `Methods:` / `Results:` /
+  `Conclusion:` style labels) into the app's structured summary schema. When
+  information isn't present in the source, it says so explicitly
+  (`"Kaynak veride belirtilmemiş."`) instead of inventing anything — see
+  §7 "Anti-hallucination rules" below.
+- **`OpenRouterSummaryProvider`** (`lib/summary/openRouterProvider.ts`,
+  optional): a real LLM-backed provider using a free-tier model via
+  [openrouter.ai](https://openrouter.ai) (default:
+  `minimax/minimax-m3:free`). OpenRouter exposes many
+  open-source models through one OpenAI-compatible API, several with a
+  genuinely free `:free`-suffixed variant. Enable it with
+  `SUMMARY_PROVIDER="openrouter"` and a free API key from
+  [openrouter.ai/keys](https://openrouter.ai/keys) (`OPTIONAL_LLM_API_KEY`)
+  — no credit card required. **If the key is missing, or the call fails,
+  times out, returns malformed JSON, or fails schema validation, this
+  provider transparently falls back to `DeterministicSummaryProvider`** —
+  the resulting `Summary.provider` field will read `"deterministic"` and
+  `isFallback: true` in that case, so it's always visible in the data which
+  engine actually produced a given summary. Only the narrative fields
+  (`bottomLine`, `mainResults`, etc.) are trusted from the model's output —
+  `sourceType`, `provider`, `providerVersion`, `isFallback`, and
+  `schemaVersion` are always set by application code, never by the LLM.
+
+This means **the whole application works with $0 and no LLM API key** by
+design — `openrouter` is an opt-in upgrade, not a requirement.
 
 ## 2. The `SummaryProvider` interface
 
@@ -145,18 +163,20 @@ data fails loudly rather than silently corrupting the database.
   summary keyed by PMID/DOI from a local JSON/CSV file, falling back to
   the deterministic provider when no manual entry exists.
 
-None of these are implemented in v1 — the interface, schema, and registry
-above are the hooks. `SUMMARY_PROVIDER_ENDPOINT` and
-`OPTIONAL_LLM_API_KEY` are already reserved in `.env.example` for
-providers that need them.
+`OpenRouterSummaryProvider` (§1) is a real, shipped example of exactly this
+pattern — read it (`lib/summary/openRouterProvider.ts`) as a template. The
+targets above aren't implemented yet — the interface, schema, and registry
+are the hooks. `SUMMARY_PROVIDER_ENDPOINT` is already reserved in
+`.env.example` for a provider that needs a custom endpoint URL.
 
 ## 6. Environment variables
 
 | Variable | Purpose |
 |---|---|
-| `SUMMARY_PROVIDER` | Which provider to use (`deterministic` by default). |
-| `SUMMARY_PROVIDER_ENDPOINT` | Optional — URL for a remote/local summarization service, if your provider needs one. |
-| `OPTIONAL_LLM_API_KEY` | Optional — API key for an LLM-backed provider, if applicable. Never required by the app itself. |
+| `SUMMARY_PROVIDER` | Which provider to use (`deterministic` by default; `openrouter` to enable the free LLM provider). |
+| `OPTIONAL_LLM_API_KEY` | Required only for `openrouter`. Free key from [openrouter.ai/keys](https://openrouter.ai/keys). Never required by the app itself. |
+| `OPENROUTER_MODEL` | Optional — which OpenRouter model to call. Defaults to `minimax/minimax-m3:free`. Must support `response_format: json_object`. |
+| `SUMMARY_PROVIDER_ENDPOINT` | Optional — URL for a future remote/local summarization service, if you add one. Unused by `deterministic`/`openrouter`. |
 
 ## 7. Anti-hallucination rules (apply to every provider)
 
@@ -182,9 +202,14 @@ record, and:
 - The UI shows the article with a "Özet oluşturulamadı — yeniden
   oluşturmayı deneyin" state and a "Regenerate Summary" action.
 
-The deterministic provider itself is also the implicit "last resort" — it
-has no external dependencies, so in practice it essentially never fails
-except on malformed input.
+The deterministic provider is the implicit "last resort" — it has no
+external dependencies, so in practice it essentially never fails except on
+malformed input. `OpenRouterSummaryProvider` builds this in one layer
+earlier: it catches its own failures (missing key, HTTP error, rate limit,
+timeout, malformed JSON, schema mismatch) internally and calls
+`DeterministicSummaryProvider.generateSummary()` directly, so the pipeline
+sees a successful (fallback) summary rather than a thrown error in the
+common case of a free-tier rate limit being hit.
 
 ## 9. How summaries are stored
 

@@ -6,6 +6,8 @@ interface FetchJsonOptions {
   timeoutMs?: number;
   retries?: number;
   headers?: Record<string, string>;
+  method?: string;
+  body?: string;
 }
 
 class SimpleThrottle {
@@ -60,14 +62,14 @@ export async function fetchWithRetry(
   url: string,
   opts: FetchJsonOptions = {}
 ): Promise<Response> {
-  const { timeoutMs = 15000, retries = 3, headers } = opts;
+  const { timeoutMs = 15000, retries = 3, headers, method, body } = opts;
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= retries; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const res = await fetch(url, { signal: controller.signal, headers });
+      const res = await fetch(url, { signal: controller.signal, headers, method, body });
       clearTimeout(timer);
       if (res.status === 429 || res.status >= 500) {
         throw new Error(`Retryable HTTP status ${res.status} for ${url}`);

@@ -129,12 +129,23 @@ future free/local summarizer (Ollama, a custom endpoint, …), environment
 variables, fallback behavior, storage/versioning, and how to
 regenerate summaries in bulk or test a provider standalone.
 
-The shipped default, `DeterministicSummaryProvider`, requires **no LLM and
-no API key**. It organizes PubMed's labeled abstract sections
-(Background/Methods/Results/Conclusion) into the structured summary schema
-and explicitly says `"Kaynak veride belirtilmemiş."` (not stated in the
-source) rather than ever inventing patient numbers, outcomes, hazard
-ratios, or limitations.
+Two providers ship today:
+
+- **`DeterministicSummaryProvider`** (default) — requires **no LLM and no
+  API key**. Organizes PubMed's labeled abstract sections
+  (Background/Methods/Results/Conclusion) into the structured summary schema
+  and explicitly says `"Kaynak veride belirtilmemiş."` (not stated in the
+  source) rather than ever inventing patient numbers, outcomes, hazard
+  ratios, or limitations.
+- **`OpenRouterSummaryProvider`** (optional, `SUMMARY_PROVIDER="openrouter"`)
+  — a real LLM-backed summarizer using a free-tier model via
+  [openrouter.ai](https://openrouter.ai) (get a free key at
+  [openrouter.ai/keys](https://openrouter.ai/keys), no credit card). It's
+  prompted with the same anti-hallucination rules as the deterministic
+  provider, and if the call fails, times out, hits a rate limit, or returns
+  malformed output, it **automatically falls back to the deterministic
+  provider** rather than losing the summary — so the app never depends on
+  the free LLM tier actually being up.
 
 ---
 
@@ -188,8 +199,10 @@ See [`.env.example`](.env.example) for the full annotated list. Summary:
 | `NCBI_API_KEY` | No | Raises the PubMed rate limit from ~3 req/s to ~10 req/s |
 | `NCBI_EMAIL` | Recommended | NCBI asks requests identify a contact |
 | `CROSSREF_CONTACT_EMAIL` | Recommended | Crossref's "polite pool" |
-| `SUMMARY_PROVIDER` | No | Defaults to `deterministic`; see `docs/SUMMARIZATION.md` |
-| `SUMMARY_PROVIDER_ENDPOINT` / `OPTIONAL_LLM_API_KEY` | No | Reserved for a future provider; unused by the default |
+| `SUMMARY_PROVIDER` | No | `deterministic` (default) or `openrouter`; see `docs/SUMMARIZATION.md` |
+| `OPTIONAL_LLM_API_KEY` | Only for `openrouter` | Free key from [openrouter.ai/keys](https://openrouter.ai/keys) |
+| `OPENROUTER_MODEL` | No | Defaults to `minimax/minimax-m3:free` |
+| `SUMMARY_PROVIDER_ENDPOINT` | No | Reserved for a future custom-endpoint provider; unused today |
 | `CRON_SECRET` | Yes (for scheduled/manual HTTP ingestion) | Bearer-token protection for `/api/ingest` and `/api/cron/ingest` |
 | `ADMIN_PASSWORD` | Recommended for public deployments | Gates `/admin`; leave blank for frictionless local use |
 
@@ -249,8 +262,10 @@ duration cap (unlike Vercel Hobby's ~60s limit), and public repos get
 unlimited free minutes / private repos get a generous free monthly
 allowance — comfortably enough for one run/day. Set these as **repository
 secrets**: `DATABASE_URL`, `NCBI_API_KEY` (optional), `NCBI_EMAIL`,
-`CROSSREF_CONTACT_EMAIL`, `SUMMARY_PROVIDER` (optional). The workflow also
-supports manual "Run workflow" from the Actions tab.
+`CROSSREF_CONTACT_EMAIL`, `SUMMARY_PROVIDER` (optional), and —if using the
+free LLM summarizer— `OPTIONAL_LLM_API_KEY` and `OPENROUTER_MODEL`
+(optional). The workflow also supports manual "Run workflow" from the
+Actions tab.
 
 **Alternative: Vercel Cron** (`vercel.json` → `/api/cron/ingest`, daily at
 06:00 UTC). Also free on Hobby. Vercel automatically sends

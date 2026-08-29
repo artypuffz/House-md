@@ -11,7 +11,11 @@ name: Daily ingestion
 #   NCBI_API_KEY               (optional)
 #   NCBI_EMAIL
 #   CROSSREF_CONTACT_EMAIL
-#   SUMMARY_PROVIDER           (optional, defaults to "deterministic")
+#   SUMMARY_PROVIDER           (optional, defaults to "deterministic"; set to
+#                               "openrouter" for the free-tier LLM provider)
+#   OPTIONAL_LLM_API_KEY       (required only if SUMMARY_PROVIDER=openrouter
+#                               — free key from openrouter.ai/keys)
+#   OPENROUTER_MODEL           (optional, defaults to the free MiniMax M3)
 
 on:
   schedule:
@@ -40,3 +44,5 @@ jobs:
           NCBI_EMAIL: ${{ secrets.NCBI_EMAIL }}
           CROSSREF_CONTACT_EMAIL: ${{ secrets.CROSSREF_CONTACT_EMAIL }}
           SUMMARY_PROVIDER: ${{ secrets.SUMMARY_PROVIDER }}
+          OPTIONAL_LLM_API_KEY: ${{ secrets.OPTIONAL_LLM_API_KEY }}
+          OPENROUTER_MODEL: ${{ secrets.OPENROUTER_MODEL }}

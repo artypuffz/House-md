@@ -4,12 +4,14 @@
 // the rest of the application.
 
 import { DeterministicSummaryProvider } from "./deterministicProvider";
+import { OpenRouterSummaryProvider } from "./openRouterProvider";
 import type { SummaryProvider } from "./types";
 
 export * from "./types";
 
 const PROVIDERS: Record<string, SummaryProvider> = {
   deterministic: DeterministicSummaryProvider,
+  openrouter: OpenRouterSummaryProvider,
   // Register future providers here, e.g.:
   // ollama: OllamaSummaryProvider,
   // "custom-endpoint": CustomEndpointSummaryProvider,
