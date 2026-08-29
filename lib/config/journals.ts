@@ -7,8 +7,11 @@
 //
 // Tier A: broad, extremely influential general medical/scientific journals.
 // Tier B: major, widely respected specialty journals.
-// Anything not listed here is "UNRANKED" — still fully eligible, just with
-// no journal-prestige bonus in scoring.
+// Anything not listed here is "UNRANKED" — no journal-prestige bonus in
+// scoring. Whether UNRANKED journals can be discovered at all is a
+// separate, stricter gate controlled by DISCOVERY_MODE (see
+// lib/sources/pubmed.ts): the default "journals_only" mode only ever
+// discovers articles from the journals listed here.
 
 export interface JournalDef {
   canonicalName: string;

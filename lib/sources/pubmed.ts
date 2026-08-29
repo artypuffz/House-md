@@ -1,14 +1,15 @@
 // PubMed / NCBI E-utilities client.
 //
-// Discovery strategy (see README "How article discovery works"): rather
-// than relying only on a hardcoded journal list (explicitly disallowed by
-// the product brief), the daily query combines
-//   (a) Tier A/B flagship journals, for guaranteed coverage of the most
-//       influential general + specialty venues, OR
-//   (b) high-value publication types (RCT, meta-analysis, systematic
-//       review, practice guideline) across ALL of PubMed
-// restricted to a recent date window. This keeps recall high across every
-// field of medicine without hardcoding a small journal allowlist.
+// Discovery strategy (see README "How article discovery works" and
+// "Journal quality mode"), controlled by DISCOVERY_MODE:
+//   - "journals_only" (default): ONLY articles published in the curated
+//     Tier A/B journal list (lib/config/journals.ts) are discovered — a
+//     deliberately strict quality bar the user chose over broader recall.
+//   - "broad": Tier A/B journals OR high-value publication types (RCT,
+//     meta-analysis, systematic review, practice guideline, ...) searched
+//     across ALL of PubMed — higher recall, but lets in articles from
+//     unranked journals.
+// Both restricted to a recent date window.
 //
 // Respects NCBI usage guidelines: batched efetch calls, a shared
 // throttle (higher rate when NCBI_API_KEY is set), retries with backoff.
@@ -71,9 +72,17 @@ function buildJournalClause(): string {
 const HIGH_VALUE_PUBTYPE_CLAUSE =
   '("randomized controlled trial"[pt] OR "meta-analysis"[pt] OR "systematic review"[pt] OR "practice guideline"[pt] OR "guideline"[pt] OR "multicenter study"[pt] OR "clinical trial, phase iii"[pt] OR "clinical trial, phase ii"[pt] OR "observational study"[pt])';
 
+export type DiscoveryMode = "journals_only" | "broad";
+
+export function getDiscoveryMode(): DiscoveryMode {
+  return process.env.DISCOVERY_MODE === "broad" ? "broad" : "journals_only";
+}
+
 export function buildDiscoveryTerm(): string {
   const journalClause = buildJournalClause();
-  return `((${journalClause}) OR ${HIGH_VALUE_PUBTYPE_CLAUSE}) AND English[la] AND hasabstract[text]`;
+  const coreClause =
+    getDiscoveryMode() === "broad" ? `(${journalClause}) OR ${HIGH_VALUE_PUBTYPE_CLAUSE}` : `(${journalClause})`;
+  return `(${coreClause}) AND English[la] AND hasabstract[text]`;
 }
 
 export interface PubmedSearchResult {

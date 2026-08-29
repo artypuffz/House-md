@@ -16,6 +16,8 @@ name: Daily ingestion
 #   OPTIONAL_LLM_API_KEY       (required only if SUMMARY_PROVIDER=openrouter
 #                               — free key from openrouter.ai/keys)
 #   OPENROUTER_MODEL           (optional, defaults to the free MiniMax M3)
+#   DISCOVERY_MODE             (optional, defaults to "journals_only" —
+#                               set to "broad" for higher-recall discovery)
 
 on:
   schedule:
@@ -46,3 +48,4 @@ jobs:
           SUMMARY_PROVIDER: ${{ secrets.SUMMARY_PROVIDER }}
           OPTIONAL_LLM_API_KEY: ${{ secrets.OPTIONAL_LLM_API_KEY }}
           OPENROUTER_MODEL: ${{ secrets.OPENROUTER_MODEL }}
+          DISCOVERY_MODE: ${{ secrets.DISCOVERY_MODE }}

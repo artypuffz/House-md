@@ -16,10 +16,12 @@ weekend: *"What happened in medicine this week that I should actually know?"*
 
 ## What the app does
 
-1. **Discovers** candidate articles daily from PubMed — combining Tier A/B
-   flagship-journal coverage with a broad publication-type search (RCTs,
-   meta-analyses, systematic reviews, guidelines) across *all* of PubMed, so
-   coverage isn't limited to a small hardcoded journal list.
+1. **Discovers** candidate articles daily from PubMed, restricted by
+   default to a curated list of ~44 Tier A/B flagship and major specialty
+   journals (`DISCOVERY_MODE="journals_only"`) — a deliberately strict
+   journal-quality bar. An optional `"broad"` mode additionally sweeps in
+   high-value publication types (RCTs, meta-analyses, systematic reviews,
+   guidelines) from anywhere in PubMed for higher recall.
 2. **Normalizes** identifiers, dates (preferring the true electronic/online
    first-publication date over PubMed's indexing date), authors, and
    journals.
@@ -83,19 +85,24 @@ NCBI API key, Crossref "polite pool" contact email).
 
 ## How article discovery works
 
-Daily, the pipeline builds a PubMed search combining:
+Daily, the pipeline searches PubMed restricted to a rolling window of the
+last 3 days (an overlap window that catches delayed PubMed indexing
+without re-surfacing already-ingested articles, thanks to deduplication).
+*What* gets searched depends on `DISCOVERY_MODE` (`lib/sources/pubmed.ts`,
+`getDiscoveryMode()`):
 
-- Tier A/B flagship + major specialty journals (`lib/config/journals.ts`), **OR**
-- high-value publication types — RCT, meta-analysis, systematic review,
-  practice guideline, multicenter study, Phase II/III trial, observational
-  study — searched across **all** of PubMed, not just the journal list
-
-restricted to a rolling window of the last 3 days (an overlap window that
-catches delayed PubMed indexing without re-surfacing already-ingested
-articles, thanks to deduplication). This is the high-recall half of
-*high-recall discovery → quality filtering*: missing something important is
-worse than collecting a few extra low-value candidates that get filtered out
-downstream.
+- **`journals_only`** (default) — **only** articles published in the
+  curated Tier A/B journal list (`lib/config/journals.ts`, ~44 flagship +
+  major specialty journals). A deliberately strict journal-quality bar:
+  smaller volume, but every article comes from a known, editorially
+  vetted venue. This is the current default — the user chose it over
+  broader recall.
+- **`broad`** — Tier A/B journals **OR** high-value publication types
+  (RCT, meta-analysis, systematic review, practice guideline, multicenter
+  study, Phase II/III trial, observational study) searched across **all**
+  of PubMed, not just the journal list. Higher recall — catches important
+  evidence published outside the curated list — but lets in articles from
+  unranked journals. Set `DISCOVERY_MODE="broad"` to switch.
 
 Every candidate is still persisted (even ones scored `LOW_PRIORITY`) — the
 default UI just hides them — so nothing is silently discarded and you can
@@ -239,6 +246,7 @@ See [`.env.example`](.env.example) for the full annotated list. Summary:
 | `NCBI_API_KEY` | No | Raises the PubMed rate limit from ~3 req/s to ~10 req/s |
 | `NCBI_EMAIL` | Recommended | NCBI asks requests identify a contact |
 | `CROSSREF_CONTACT_EMAIL` | Recommended | Crossref's "polite pool" |
+| `DISCOVERY_MODE` | No | `journals_only` (default, strict Tier A/B only) or `broad` (also sweeps in high-value pub types from all of PubMed) |
 | `SUMMARY_PROVIDER` | No | `deterministic` (default) or `openrouter`; see `docs/SUMMARIZATION.md` |
 | `OPTIONAL_LLM_API_KEY` | Only for `openrouter` | Free key from [openrouter.ai/keys](https://openrouter.ai/keys) |
 | `OPENROUTER_MODEL` | No | Defaults to `minimax/minimax-m3:free` |
