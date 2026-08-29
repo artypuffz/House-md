@@ -83,6 +83,16 @@ Defined and validated at runtime with Zod in `lib/summary/types.ts`:
 }
 ```
 
+**`openAccessFullText` is populated automatically** (not hypothetical) when
+Europe PMC reports the article as open access and its `fullTextXML`
+endpoint has the document indexed — see `lib/sources/europepmc.ts`
+(`fetchEuropePmcFullText`). It's parsed from JATS XML, capped at ~14,000
+characters to stay within a free-tier LLM's context budget, and merged
+into `abstractStructured` as extra labeled sections (e.g. a real JATS
+"Limitations" subsection the abstract itself never had) — see
+`lib/ingestion/summaryInput.ts`. This text is fetched fresh every time
+(ingestion, or `regenerate-summary`) and never persisted to the database.
+
 This is exactly the JSON shape a future local summarization endpoint would
 receive, per the build brief:
 

@@ -25,8 +25,10 @@ weekend: *"What happened in medicine this week that I should actually know?"*
    journals.
 3. **Deduplicates** by PMID → DOI → normalized title+journal.
 4. **Enriches** with Crossref (canonical publisher metadata, license,
-   retraction status) and Europe PMC (open-access status/links) — never by
-   scraping publisher sites or bypassing paywalls.
+   retraction status) and Europe PMC (open-access status/links, and —for
+   articles in Europe PMC's own licensed OA subset— full text used only to
+   produce a better summary, never persisted) — never by scraping publisher
+   sites or bypassing paywalls.
 5. **Classifies** study design (RCT, meta-analysis, guideline, cohort, …)
    and tags every article with one or more of ~40 medical specialties.
 6. **Scores** clinical importance with a transparent, editable heuristic
@@ -73,7 +75,7 @@ Ingestion pipeline (lib/ingestion/pipeline.ts)
 |---|---|---|
 | PubMed / NCBI E-utilities | Primary discovery: titles, abstracts, authors, journal, publication types, MeSH terms, dates, DOI | `lib/sources/pubmed.ts` |
 | Crossref | Canonical publisher metadata, license, published-online/print dates, retraction/update relations | `lib/sources/crossref.ts` |
-| Europe PMC | Open-access status, PMCID, legitimate full-text link (never scraped/paywall-bypassed) | `lib/sources/europepmc.ts` |
+| Europe PMC | Open-access status, PMCID, legitimate full-text link, and (for their own OA subset) full-text content for summarization — fetched fresh each time, never persisted, never scraped/paywall-bypassed | `lib/sources/europepmc.ts` |
 
 All three clients share a throttle + retry-with-backoff helper
 (`lib/sources/http.ts`) and respect each API's usage guidelines (optional
@@ -352,11 +354,13 @@ and UI are all provider-agnostic by design.
 - Sample-size and design-flag (blinded/controlled/multicenter) extraction
   are regex/keyword heuristics against the abstract text, not a real NLP
   pipeline — they can miss or misfire on unusually phrased abstracts.
-- The deterministic summarizer only reorganizes what's already in the
-  abstract; it cannot add clinical context an LLM-backed provider could
-  (that's the intended future upgrade path — see `docs/SUMMARIZATION.md`).
-- Open-access full text is never fetched/stored beyond a legitimate link —
-  by design, not an oversight.
+- The deterministic summarizer mostly reorganizes what's already in the
+  abstract (plus any open-access full-text sections available); it cannot
+  add outside clinical context the way an LLM-backed provider can.
+- Open-access full text (when available) is fetched fresh at summarization
+  time and used only in memory — it is never persisted to the database, by
+  design, not an oversight (see build brief §53 / `docs/SUMMARIZATION.md`).
+  Only the PMCID/link are stored.
 - `/admin`'s protection is a simple password gate appropriate for a
   single-user tool, not a hardened auth system.
 

@@ -22,7 +22,12 @@ import {
   type PubmedArticleRecord,
 } from "@/lib/sources/pubmed";
 import { fetchCrossrefWork, type CrossrefWork } from "@/lib/sources/crossref";
-import { fetchEuropePmcByPmid, type EuropePmcRecord } from "@/lib/sources/europepmc";
+import {
+  fetchEuropePmcByPmid,
+  fetchEuropePmcFullText,
+  type EuropePmcRecord,
+  type OpenAccessFullText,
+} from "@/lib/sources/europepmc";
 import { computeCanonicalPublicationDate, isoWeekStart } from "@/lib/normalize/dates";
 import { normalizeDoi } from "@/lib/normalize/doi";
 import { findDuplicate, type ExistingArticleLite } from "@/lib/dedupe";
@@ -256,11 +261,24 @@ export async function runIngestion(
               statusNote = crossref.updateNote;
             }
 
+            // Best-effort open-access full-text enrichment. Never fatal —
+            // summarization just falls back to abstract-only if this fails
+            // or the article turns out not to have indexed full text.
+            let fullText: OpenAccessFullText | undefined;
+            if (isOpenAccess && europePmc?.pmcid) {
+              try {
+                fullText = await fetchEuropePmcFullText(europePmc.pmcid);
+              } catch (err) {
+                errors.push(`Full-text fetch failed for PMID ${record.pmid}: ${String(err)}`);
+              }
+            }
+
             const summaryInput = buildSummaryInputFromPubmedRecord({
               record,
               journalTier,
               articleType,
               sampleSize,
+              fullText,
             });
             let summary: StructuredMedicalSummary | null = null;
             try {

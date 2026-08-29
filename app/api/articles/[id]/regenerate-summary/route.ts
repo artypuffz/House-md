@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSummaryProvider, StructuredMedicalSummarySchema } from "@/lib/summary";
 import { buildSummaryInputFromStoredArticle } from "@/lib/ingestion/summaryInput";
+import { fetchEuropePmcFullText } from "@/lib/sources/europepmc";
+
+export const maxDuration = 60;
 
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -16,7 +19,14 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   const pubmedMeta = article.sourceMetadata.find((m) => m.source === "PUBMED");
   const pubmedRaw = pubmedMeta ? JSON.parse(pubmedMeta.rawJson) : undefined;
 
-  const input = buildSummaryInputFromStoredArticle(article, pubmedRaw);
+  // Best-effort: re-fetch open-access full text live (never persisted to
+  // the DB — see build brief §53) rather than losing it on regeneration.
+  const fullText =
+    article.isOpenAccess && article.pmcid
+      ? await fetchEuropePmcFullText(article.pmcid).catch(() => undefined)
+      : undefined;
+
+  const input = buildSummaryInputFromStoredArticle(article, pubmedRaw, fullText);
   const provider = getSummaryProvider();
 
   try {

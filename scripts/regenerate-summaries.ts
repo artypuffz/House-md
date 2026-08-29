@@ -7,6 +7,7 @@
 import { prisma } from "@/lib/db";
 import { getSummaryProvider, StructuredMedicalSummarySchema } from "@/lib/summary";
 import { buildSummaryInputFromStoredArticle } from "@/lib/ingestion/summaryInput";
+import { fetchEuropePmcFullText } from "@/lib/sources/europepmc";
 
 async function main() {
   const onlyMissing = process.argv.includes("--only-missing");
@@ -28,7 +29,11 @@ async function main() {
 
     const pubmedMeta = article.sourceMetadata.find((m) => m.source === "PUBMED");
     const pubmedRaw = pubmedMeta ? JSON.parse(pubmedMeta.rawJson) : undefined;
-    const input = buildSummaryInputFromStoredArticle(article, pubmedRaw);
+    const fullText =
+      article.isOpenAccess && article.pmcid
+        ? await fetchEuropePmcFullText(article.pmcid).catch(() => undefined)
+        : undefined;
+    const input = buildSummaryInputFromStoredArticle(article, pubmedRaw, fullText);
 
     try {
       const raw = await provider.generateSummary(input);

@@ -1,13 +1,29 @@
-// Europe PMC client — used only for open-access status, PMCID, and
-// legitimate full-text links. Never used to scrape publisher content or
-// bypass paywalls; when an article isn't open access we simply link out
-// to the publisher/PubMed.
+// Europe PMC client — used only for open-access status, PMCID, legitimate
+// full-text links, and (for articles Europe PMC's own OA subset already
+// licenses for redistribution) full-text content via their official
+// fullTextXML endpoint. This is NOT scraping a publisher site or bypassing
+// a paywall — it's Europe PMC serving content it is itself licensed to
+// redistribute (e.g. CC-BY). Full text is fetched fresh for summarization
+// and never persisted to the database (see build brief §53) — only the
+// PMCID/URL are stored; re-fetch on demand (ingestion, regenerate-summary).
 
+import { XMLParser } from "fast-xml-parser";
 import { createThrottle, fetchWithRetry } from "./http";
 
 const EPMC_BASE = "https://www.ebi.ac.uk/europepmc/webservices/rest/search";
+const EPMC_FULLTEXT_BASE = "https://www.ebi.ac.uk/europepmc/webservices/rest";
 
 const throttle = createThrottle(3, 150);
+// Full-text XML documents are larger and slower to parse than search
+// results — a bit more conservative to stay polite.
+const fullTextThrottle = createThrottle(2, 300);
+
+const xmlParser = new XMLParser({
+  ignoreAttributes: false,
+  attributeNamePrefix: "@_",
+  textNodeName: "#text",
+  trimValues: true,
+});
 
 export interface EuropePmcRecord {
   pmid?: string;
@@ -47,5 +63,87 @@ export async function fetchEuropePmcByPmid(pmid: string): Promise<EuropePmcRecor
     };
   } catch {
     return null;
+  }
+}
+
+export interface OpenAccessFullText {
+  rawText: string; // capped, plain-text concatenation of the article body — for LLM providers
+  sections: { label: string; text: string }[]; // for label-based deterministic extraction
+}
+
+// Cap the raw text blob so free-tier LLM prompts stay within a sane token
+// budget. This is skimming-length, not the whole paper — good enough to
+// meaningfully outperform abstract-only summarization without blowing a
+// free model's context window.
+const MAX_RAW_TEXT_CHARS = 14000;
+
+function textOfDeep(node: unknown): string {
+  if (node === undefined || node === null) return "";
+  if (typeof node === "string") return node;
+  if (typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOfDeep).join(" ");
+  if (typeof node === "object") {
+    return Object.entries(node as Record<string, unknown>)
+      .filter(([key]) => !key.startsWith("@_"))
+      .map(([, value]) => textOfDeep(value))
+      .join(" ");
+  }
+  return "";
+}
+
+function toArray<T>(v: T | T[] | undefined | null): T[] {
+  if (v === undefined || v === null) return [];
+  return Array.isArray(v) ? v : [v];
+}
+
+interface JatsSecNode {
+  title?: unknown;
+  p?: unknown;
+  sec?: JatsSecNode | JatsSecNode[];
+}
+
+/** Recursively walks JATS <sec> nodes into a flat list of {label, text}. */
+function extractJatsSections(secNodes: JatsSecNode[]): { label: string; text: string }[] {
+  const out: { label: string; text: string }[] = [];
+  for (const sec of secNodes) {
+    const label = textOfDeep(sec.title).trim();
+    const paragraphs = toArray(sec.p as unknown);
+    const text = paragraphs.map(textOfDeep).join(" ").replace(/\s+/g, " ").trim();
+    if (label && text) out.push({ label, text });
+    const nested = toArray(sec.sec as unknown) as JatsSecNode[];
+    if (nested.length > 0) out.push(...extractJatsSections(nested));
+  }
+  return out;
+}
+
+/**
+ * Fetches and parses an open-access article's full text from Europe PMC's
+ * fullTextXML endpoint (JATS format). Returns undefined if the article
+ * isn't actually available there (e.g. OA flag set but full text not yet
+ * indexed) — callers should fall back to abstract-only summarization.
+ */
+export async function fetchEuropePmcFullText(pmcid: string): Promise<OpenAccessFullText | undefined> {
+  if (!pmcid) return undefined;
+  const url = `${EPMC_FULLTEXT_BASE}/${encodeURIComponent(pmcid)}/fullTextXML`;
+  try {
+    const res = await fullTextThrottle.run(() => fetchWithRetry(url, { retries: 1, timeoutMs: 20000 }));
+    if (!res.ok) return undefined;
+    const xml = await res.text();
+    const parsed = xmlParser.parse(xml);
+    const body = parsed?.article?.body;
+    if (!body) return undefined;
+
+    const topLevelSecs = toArray(body.sec as unknown) as JatsSecNode[];
+    const sections = extractJatsSections(topLevelSecs);
+    if (sections.length === 0) return undefined;
+
+    let rawText = sections.map((s) => `${s.label}: ${s.text}`).join("\n\n");
+    if (rawText.length > MAX_RAW_TEXT_CHARS) {
+      rawText = rawText.slice(0, MAX_RAW_TEXT_CHARS);
+    }
+
+    return { rawText, sections };
+  } catch {
+    return undefined;
   }
 }
