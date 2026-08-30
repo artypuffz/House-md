@@ -20,15 +20,13 @@ import { createThrottle, fetchWithRetry, sleep } from "./http";
 
 const EUTILS_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
 
-function apiKeyParam(): string {
+function baseParams(): Record<string, string> {
+  const params: Record<string, string> = { tool: "medical-evidence-weekly" };
+  const email = process.env.NCBI_EMAIL;
+  if (email) params.email = email;
   const key = process.env.NCBI_API_KEY;
-  return key ? `&api_key=${encodeURIComponent(key)}` : "";
-}
-
-function toolParams(): string {
-  const email = process.env.NCBI_EMAIL || "";
-  const emailParam = email ? `&email=${encodeURIComponent(email)}` : "";
-  return `&tool=medical-evidence-weekly${emailParam}${apiKeyParam()}`;
+  if (key) params.api_key = key;
+  return params;
 }
 
 // NCBI allows ~3 req/s without a key, ~10 req/s with one. We stay well
@@ -98,14 +96,31 @@ export async function esearch(params: {
   retstart?: number;
 }): Promise<PubmedSearchResult> {
   const { term, mindate, maxdate, retmax = 300, retstart = 0 } = params;
-  const url =
-    `${EUTILS_BASE}/esearch.fcgi?db=pubmed&retmode=json` +
-    `&term=${encodeURIComponent(term)}` +
-    `&datetype=edat&mindate=${mindate}&maxdate=${maxdate}` +
-    `&retmax=${retmax}&retstart=${retstart}` +
-    toolParams();
 
-  const res = await throttle.run(() => fetchWithRetry(url));
+  // POST, not GET: with the curated journal list (~90 quoted journal-name
+  // terms OR'd together), the search term alone can run to several
+  // thousand characters — long enough to trip a 414 "URI Too Long" as a
+  // GET query string. NCBI's own E-utilities docs recommend POST for
+  // exactly this case.
+  const body = new URLSearchParams({
+    db: "pubmed",
+    retmode: "json",
+    term,
+    datetype: "edat",
+    mindate,
+    maxdate,
+    retmax: String(retmax),
+    retstart: String(retstart),
+    ...baseParams(),
+  });
+
+  const res = await throttle.run(() =>
+    fetchWithRetry(`${EUTILS_BASE}/esearch.fcgi`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString(),
+    })
+  );
   if (!res.ok) throw new Error(`ESearch failed: ${res.status}`);
   const json = await res.json();
   const idlist: string[] = json?.esearchresult?.idlist ?? [];
@@ -327,12 +342,24 @@ export async function efetchArticles(pmids: string[]): Promise<PubmedArticleReco
 
   for (let i = 0; i < pmids.length; i += batchSize) {
     const batch = pmids.slice(i, i + batchSize);
-    const url =
-      `${EUTILS_BASE}/efetch.fcgi?db=pubmed&rettype=abstract&retmode=xml` +
-      `&id=${batch.join(",")}` +
-      toolParams();
+    // POST for the same reason as esearch — a 150-PMID batch can push the
+    // URL past safe GET length on some proxies.
+    const body = new URLSearchParams({
+      db: "pubmed",
+      rettype: "abstract",
+      retmode: "xml",
+      id: batch.join(","),
+      ...baseParams(),
+    });
 
-    const res = await throttle.run(() => fetchWithRetry(url, { timeoutMs: 30000 }));
+    const res = await throttle.run(() =>
+      fetchWithRetry(`${EUTILS_BASE}/efetch.fcgi`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString(),
+        timeoutMs: 30000,
+      })
+    );
     if (!res.ok) {
       // Skip this batch on persistent failure; ingestion pipeline logs it.
       continue;
