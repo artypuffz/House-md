@@ -7,7 +7,7 @@
 // build`, tsx does not do this automatically, and (unlike the other
 // scripts here) this one deliberately never imports Prisma, so it can't
 // rely on @prisma/client's own incidental .env loading either.
-import "dotenv/config";
+import "./_env";
 import { getSummaryProvider, StructuredMedicalSummarySchema, type SummaryInput } from "@/lib/summary";
 
 const fixtures: SummaryInput[] = [

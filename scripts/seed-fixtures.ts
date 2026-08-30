@@ -7,7 +7,7 @@
 
 // Standalone scripts must load .env explicitly — tsx does not do this
 // automatically the way `next dev`/`next build` does.
-import "dotenv/config";
+import "./_env";
 import { prisma } from "@/lib/db";
 import { DEV_ARTICLE_FIXTURES } from "@/lib/fixtures/devArticles";
 import { computeCanonicalPublicationDate, isoWeekStart } from "@/lib/normalize/dates";
