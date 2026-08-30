@@ -186,8 +186,20 @@ export const OpenRouterSummaryProvider: SummaryProvider = {
         throw new Error(`OpenRouter HTTP ${res.status}: ${await res.text().catch(() => "")}`);
       }
       const json = await res.json();
+      // OpenRouter sometimes returns HTTP 200 with an error payload
+      // instead of a proper HTTP error status (e.g. upstream provider
+      // hiccup, moderation block, out of credits on a paid model) — check
+      // for that explicitly rather than reporting a generic "no content".
+      if (json?.error) {
+        throw new Error(`OpenRouter error: ${json.error.message ?? JSON.stringify(json.error)}`);
+      }
       const content: string | undefined = json?.choices?.[0]?.message?.content;
-      if (!content) throw new Error("OpenRouter response had no message content");
+      const finishReason: string | undefined = json?.choices?.[0]?.finish_reason;
+      if (!content) {
+        throw new Error(
+          `OpenRouter response had no message content (finish_reason: ${finishReason ?? "unknown"})`
+        );
+      }
 
       const parsedJson = JSON.parse(extractJsonPayload(content));
       const modelOutput = ModelOutputSchema.parse(parsedJson);

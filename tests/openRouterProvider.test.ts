@@ -116,6 +116,37 @@ describe("OpenRouterSummaryProvider", () => {
     expect(summary.isFallback).toBe(true);
   });
 
+  it("surfaces the real error message when OpenRouter returns HTTP 200 with an error payload", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ error: { message: "Provider returned an internal error" } }),
+      text: async () => "",
+    }) as unknown as typeof fetch;
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const { OpenRouterSummaryProvider } = await import("@/lib/summary/openRouterProvider");
+    const summary = await OpenRouterSummaryProvider.generateSummary(baseInput);
+
+    expect(summary.provider).toBe("deterministic");
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("Provider returned an internal error"));
+  });
+
+  it("includes finish_reason in the fallback warning when the model returns no content", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ choices: [{ message: {}, finish_reason: "content_filter" }] }),
+      text: async () => "",
+    }) as unknown as typeof fetch;
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const { OpenRouterSummaryProvider } = await import("@/lib/summary/openRouterProvider");
+    await OpenRouterSummaryProvider.generateSummary(baseInput);
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("content_filter"));
+  });
+
   it("falls back to the deterministic provider on an HTTP error", async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: false,
