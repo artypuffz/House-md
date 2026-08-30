@@ -125,6 +125,21 @@ ${input.openAccessFullText ?? input.abstract ?? "(Bu makale için özet/abstract
   return { system, user };
 }
 
+// Even with an explicit "return only JSON" instruction and
+// response_format: json_object, some free-tier models (observed with
+// minimax-m3:free) still wrap their output in a markdown code fence
+// (```json ... ```). Strip that before parsing rather than failing.
+function extractJsonPayload(content: string): string {
+  const trimmed = content.trim();
+  if (trimmed.startsWith("```")) {
+    return trimmed
+      .replace(/^```[a-zA-Z]*\r?\n?/, "")
+      .replace(/```\s*$/, "")
+      .trim();
+  }
+  return trimmed;
+}
+
 async function callOpenRouter(input: SummaryInput, model: string, apiKey: string): Promise<Response> {
   const { system, user } = buildPrompt(input);
 
@@ -174,7 +189,7 @@ export const OpenRouterSummaryProvider: SummaryProvider = {
       const content: string | undefined = json?.choices?.[0]?.message?.content;
       if (!content) throw new Error("OpenRouter response had no message content");
 
-      const parsedJson = JSON.parse(content);
+      const parsedJson = JSON.parse(extractJsonPayload(content));
       const modelOutput = ModelOutputSchema.parse(parsedJson);
 
       const sourceType: StructuredMedicalSummary["sourceType"] = input.openAccessFullText

@@ -33,6 +33,20 @@ function mockChatCompletion(contentObj: unknown) {
   };
 }
 
+// Some free-tier models (observed with minimax-m3:free in production)
+// wrap their JSON output in a markdown code fence despite being told not
+// to — this simulates that raw response shape.
+function mockFencedChatCompletion(contentObj: unknown) {
+  return {
+    ok: true,
+    status: 200,
+    json: async () => ({
+      choices: [{ message: { content: "```json\n" + JSON.stringify(contentObj, null, 2) + "\n```" } }],
+    }),
+    text: async () => "",
+  };
+}
+
 describe("OpenRouterSummaryProvider", () => {
   const originalFetch = global.fetch;
   const originalKey = process.env.OPTIONAL_LLM_API_KEY;
@@ -69,6 +83,22 @@ describe("OpenRouterSummaryProvider", () => {
     expect(validated.sourceType).toBe("ABSTRACT");
     expect(validated.bottomLine).toContain("Drug X");
     expect(validated.limitations).toBeUndefined();
+  });
+
+  it("strips a markdown code fence around the JSON before parsing (real-world model behavior)", async () => {
+    global.fetch = vi.fn().mockResolvedValue(
+      mockFencedChatCompletion({
+        bottomLine: "Drug X significantly reduced cardiovascular events versus placebo.",
+        mainResults: "Hazard ratio 0.74 (95% CI, 0.66-0.83).",
+      })
+    ) as unknown as typeof fetch;
+
+    const { OpenRouterSummaryProvider } = await import("@/lib/summary/openRouterProvider");
+    const summary = await OpenRouterSummaryProvider.generateSummary(baseInput);
+
+    expect(summary.provider).toBe("openrouter");
+    expect(summary.isFallback).toBe(false);
+    expect(summary.bottomLine).toContain("Drug X");
   });
 
   it("falls back to the deterministic provider when the model returns malformed JSON", async () => {
