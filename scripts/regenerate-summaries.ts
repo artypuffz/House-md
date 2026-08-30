@@ -4,6 +4,9 @@
 //   npx tsx scripts/regenerate-summaries.ts
 //   npx tsx scripts/regenerate-summaries.ts --only-missing
 
+// Standalone scripts must load .env explicitly — tsx does not do this
+// automatically the way `next dev`/`next build` does.
+import "dotenv/config";
 import { prisma } from "@/lib/db";
 import { getSummaryProvider, StructuredMedicalSummarySchema } from "@/lib/summary";
 import { buildSummaryInputFromStoredArticle, ebmFactsFromArticle } from "@/lib/ingestion/summaryInput";

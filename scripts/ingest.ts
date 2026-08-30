@@ -4,6 +4,9 @@
 //
 // Usage: npx tsx scripts/ingest.ts
 
+// Standalone scripts must load .env explicitly — tsx does not do this
+// automatically the way `next dev`/`next build` does.
+import "dotenv/config";
 import { runIngestion } from "@/lib/ingestion/pipeline";
 import { prisma } from "@/lib/db";
 
