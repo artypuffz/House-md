@@ -17,7 +17,7 @@ weekend: *"What happened in medicine this week that I should actually know?"*
 ## What the app does
 
 1. **Discovers** candidate articles daily from PubMed, restricted by
-   default to a curated list of ~44 Tier A/B flagship and major specialty
+   default to a curated list of ~80 Tier A/B flagship and major specialty
    journals (`DISCOVERY_MODE="journals_only"`) — a deliberately strict
    journal-quality bar. An optional `"broad"` mode additionally sweeps in
    high-value publication types (RCTs, meta-analyses, systematic reviews,
@@ -85,24 +85,35 @@ NCBI API key, Crossref "polite pool" contact email).
 
 ## How article discovery works
 
-Daily, the pipeline searches PubMed restricted to a rolling window of the
-last 3 days (an overlap window that catches delayed PubMed indexing
-without re-surfacing already-ingested articles, thanks to deduplication).
-*What* gets searched depends on `DISCOVERY_MODE` (`lib/sources/pubmed.ts`,
-`getDiscoveryMode()`):
+Daily, the pipeline searches PubMed restricted to a rolling window —
+`DISCOVERY_DAYS_BACK`, default **7 days** — that also catches delayed
+PubMed indexing without re-surfacing already-ingested articles, thanks to
+deduplication. *What* gets searched depends on `DISCOVERY_MODE`
+(`lib/sources/pubmed.ts`, `getDiscoveryMode()`):
 
 - **`journals_only`** (default) — **only** articles published in the
-  curated Tier A/B journal list (`lib/config/journals.ts`, ~44 flagship +
-  major specialty journals). A deliberately strict journal-quality bar:
-  smaller volume, but every article comes from a known, editorially
-  vetted venue. This is the current default — the user chose it over
-  broader recall.
+  curated Tier A/B journal list (`lib/config/journals.ts`, ~80 flagship +
+  major specialty journals). A deliberately strict journal-quality bar.
+  This mode has **no publication-type filter** — editorials, letters, and
+  case reports from those journals are discovered too, then correctly
+  scored `LOW_PRIORITY` and hidden from the default feed (see `/admin`
+  for the full breakdown) rather than being excluded from discovery
+  itself. This is the current default — the user chose it over broader
+  recall, then widened the day window and journal list after finding the
+  original 3-day window (with the original ~44-journal list) surfaced too
+  few visible articles per run.
 - **`broad`** — Tier A/B journals **OR** high-value publication types
   (RCT, meta-analysis, systematic review, practice guideline, multicenter
   study, Phase II/III trial, observational study) searched across **all**
   of PubMed, not just the journal list. Higher recall — catches important
   evidence published outside the curated list — but lets in articles from
   unranked journals. Set `DISCOVERY_MODE="broad"` to switch.
+
+A wider window and a larger journal list both mean more candidates per
+run, each going through the (rate-limited, if using `openrouter`)
+summarizer — a run can take longer as a result. Tune
+`DISCOVERY_DAYS_BACK` down if runs are consistently too slow, or up (or
+switch to `broad`) if the feed still feels too quiet.
 
 Every candidate is still persisted (even ones scored `LOW_PRIORITY`) — the
 default UI just hides them — so nothing is silently discarded and you can
@@ -247,6 +258,7 @@ See [`.env.example`](.env.example) for the full annotated list. Summary:
 | `NCBI_EMAIL` | Recommended | NCBI asks requests identify a contact |
 | `CROSSREF_CONTACT_EMAIL` | Recommended | Crossref's "polite pool" |
 | `DISCOVERY_MODE` | No | `journals_only` (default, strict Tier A/B only) or `broad` (also sweeps in high-value pub types from all of PubMed) |
+| `DISCOVERY_DAYS_BACK` | No | Rolling discovery window in days (default `7`) |
 | `SUMMARY_PROVIDER` | No | `deterministic` (default) or `openrouter`; see `docs/SUMMARIZATION.md` |
 | `OPTIONAL_LLM_API_KEY` | Only for `openrouter` | Free key from [openrouter.ai/keys](https://openrouter.ai/keys) |
 | `OPENROUTER_MODEL` | No | Defaults to `minimax/minimax-m3:free` |

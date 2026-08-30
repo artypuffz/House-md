@@ -51,7 +51,14 @@ import { SPECIALTIES } from "@/lib/config/specialties";
 import { getSummaryProvider, StructuredMedicalSummarySchema, type StructuredMedicalSummary } from "@/lib/summary";
 import { buildSummaryInputFromPubmedRecord } from "./summaryInput";
 
-const DAYS_BACK = 3; // overlap window to catch delayed PubMed indexing
+// Rolling discovery window, in days. Wider than a strict "since last run"
+// overlap so daily ingestion also catches delayed PubMed indexing;
+// defaults to 7 (a full week) rather than the original 3 because
+// "journals_only" discovery mode has no publication-type filter, so a
+// short window combined with a curated (rather than all-of-PubMed)
+// journal list produced too few visible articles per run. Configurable
+// without a code change via DISCOVERY_DAYS_BACK.
+const DAYS_BACK = Number(process.env.DISCOVERY_DAYS_BACK) || 7;
 const MAX_CANDIDATES = 600;
 const PREPARE_CONCURRENCY = 4;
 

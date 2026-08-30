@@ -77,6 +77,37 @@ export const JOURNALS: JournalDef[] = [
   { canonicalName: "Annals of Surgery", aliases: ["Ann Surg"], issn: ["0003-4932"], tier: "B", specialtySlugs: ["surgery"] },
   { canonicalName: "British Journal of Ophthalmology", aliases: ["Br J Ophthalmol"], issn: ["0007-1161"], tier: "B", specialtySlugs: ["ophthalmology"] },
   { canonicalName: "Journal of Bone and Joint Surgery", aliases: ["J Bone Joint Surg Am"], issn: ["0021-9355"], tier: "B", specialtySlugs: ["orthopedics"] },
+
+  // --- Tier B: additional coverage (added to widen the journals_only ---
+  // --- discovery pool while keeping the same curated-quality bar) ---
+  { canonicalName: "Annals of Oncology", aliases: ["Ann Oncol"], tier: "B", specialtySlugs: ["oncology"] },
+  { canonicalName: "American Journal of Psychiatry", aliases: ["Am J Psychiatry"], tier: "B", specialtySlugs: ["psychiatry"] },
+  { canonicalName: "World Psychiatry", aliases: ["World Psychiatry"], tier: "B", specialtySlugs: ["psychiatry"] },
+  { canonicalName: "Journal of Clinical Endocrinology and Metabolism", aliases: ["J Clin Endocrinol Metab"], tier: "B", specialtySlugs: ["endocrinology"] },
+  { canonicalName: "American Journal of Gastroenterology", aliases: ["Am J Gastroenterol"], tier: "B", specialtySlugs: ["gastroenterology"] },
+  { canonicalName: "American Journal of Kidney Diseases", aliases: ["Am J Kidney Dis"], tier: "B", specialtySlugs: ["nephrology"] },
+  { canonicalName: "JAMA Dermatology", aliases: ["JAMA Dermatol"], tier: "B", specialtySlugs: ["dermatology"] },
+  { canonicalName: "British Journal of Dermatology", aliases: ["Br J Dermatol"], tier: "B", specialtySlugs: ["dermatology"] },
+  { canonicalName: "European Urology", aliases: ["Eur Urol"], tier: "B", specialtySlugs: ["urology"] },
+  { canonicalName: "Journal of Urology", aliases: ["J Urol"], tier: "B", specialtySlugs: ["urology"] },
+  { canonicalName: "Radiology", aliases: ["Radiology"], tier: "B", specialtySlugs: ["radiology"] },
+  { canonicalName: "European Radiology", aliases: ["Eur Radiol"], tier: "B", specialtySlugs: ["radiology"] },
+  { canonicalName: "Annals of Emergency Medicine", aliases: ["Ann Emerg Med"], tier: "B", specialtySlugs: ["emergency-medicine"] },
+  { canonicalName: "Anesthesiology", aliases: ["Anesthesiology"], tier: "B", specialtySlugs: ["anesthesiology"] },
+  { canonicalName: "British Journal of Anaesthesia", aliases: ["Br J Anaesth"], tier: "B", specialtySlugs: ["anesthesiology"] },
+  { canonicalName: "JAMA Otolaryngology-Head & Neck Surgery", aliases: ["JAMA Otolaryngol Head Neck Surg"], tier: "B", specialtySlugs: ["otolaryngology"] },
+  { canonicalName: "Journal of the American Geriatrics Society", aliases: ["J Am Geriatr Soc"], tier: "B", specialtySlugs: ["geriatrics"] },
+  { canonicalName: "Age and Ageing", aliases: ["Age Ageing"], tier: "B", specialtySlugs: ["geriatrics"] },
+  { canonicalName: "Annals of Family Medicine", aliases: ["Ann Fam Med"], tier: "B", specialtySlugs: ["family-medicine"] },
+  { canonicalName: "American Journal of Preventive Medicine", aliases: ["Am J Prev Med"], tier: "B", specialtySlugs: ["preventive-medicine", "public-health"] },
+  { canonicalName: "American Journal of Epidemiology", aliases: ["Am J Epidemiol"], tier: "B", specialtySlugs: ["epidemiology"] },
+  { canonicalName: "Journal of Allergy and Clinical Immunology", aliases: ["J Allergy Clin Immunol"], tier: "B", specialtySlugs: ["immunology"] },
+  { canonicalName: "Nature Genetics", aliases: ["Nat Genet"], tier: "B", specialtySlugs: ["genetics"] },
+  { canonicalName: "American Journal of Human Genetics", aliases: ["Am J Hum Genet"], tier: "B", specialtySlugs: ["genetics"] },
+  { canonicalName: "Lancet Digital Health", aliases: ["Lancet Digit Health"], tier: "B", specialtySlugs: ["medical-ai"] },
+  { canonicalName: "npj Digital Medicine", aliases: ["NPJ Digit Med"], tier: "B", specialtySlugs: ["medical-ai"] },
+  { canonicalName: "Modern Pathology", aliases: ["Mod Pathol"], tier: "B", specialtySlugs: ["pathology"] },
+  { canonicalName: "Archives of Disease in Childhood", aliases: ["Arch Dis Child"], tier: "B", specialtySlugs: ["pediatrics"] },
 ];
 
 export function findJournalConfig(rawJournalName: string): JournalDef | undefined {

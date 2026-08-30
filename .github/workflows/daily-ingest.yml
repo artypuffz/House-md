@@ -18,6 +18,14 @@ name: Daily ingestion
 #   OPENROUTER_MODEL           (optional, defaults to the free MiniMax M3)
 #   DISCOVERY_MODE             (optional, defaults to "journals_only" —
 #                               set to "broad" for higher-recall discovery)
+#   DISCOVERY_DAYS_BACK        (optional, defaults to 7 — rolling window
+#                               in days for what counts as "new")
+#
+# Note: a 7-day window across the full curated journal list can mean
+# several hundred candidates, each going through the (rate-limited)
+# summarizer — a run can take a while. The timeout below gives it room;
+# raise DISCOVERY_DAYS_BACK/lower it if runs are consistently too slow or
+# too quiet for your taste.
 
 on:
   schedule:
@@ -27,7 +35,7 @@ on:
 jobs:
   ingest:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -49,3 +57,4 @@ jobs:
           OPTIONAL_LLM_API_KEY: ${{ secrets.OPTIONAL_LLM_API_KEY }}
           OPENROUTER_MODEL: ${{ secrets.OPENROUTER_MODEL }}
           DISCOVERY_MODE: ${{ secrets.DISCOVERY_MODE }}
+          DISCOVERY_DAYS_BACK: ${{ secrets.DISCOVERY_DAYS_BACK }}

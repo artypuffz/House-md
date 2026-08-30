@@ -97,7 +97,7 @@ export async function esearch(params: {
 }): Promise<PubmedSearchResult> {
   const { term, mindate, maxdate, retmax = 300, retstart = 0 } = params;
 
-  // POST, not GET: with the curated journal list (~90 quoted journal-name
+  // POST, not GET: with the curated journal list (~150 quoted journal-name
   // terms OR'd together), the search term alone can run to several
   // thousand characters — long enough to trip a 414 "URI Too Long" as a
   // GET query string. NCBI's own E-utilities docs recommend POST for
