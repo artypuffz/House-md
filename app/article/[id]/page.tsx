@@ -35,7 +35,12 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
   const typeLabel = ARTICLE_TYPE_LABELS[article.articleType] ?? article.articleType;
   const outcomeMeta = OUTCOME_TYPE_LABELS[article.outcomeType];
   const fundingMeta = FUNDING_CLASSIFICATION_LABELS[article.fundingClassification];
-  const hasNnt = article.nntValue !== null && article.nntDirection !== null;
+  const hasNnt =
+    article.nntValue !== null &&
+    article.nntDirection !== null &&
+    article.arrPercent !== null &&
+    article.nntTreatmentRate !== null &&
+    article.nntControlRate !== null;
   const summary = article.summaries.find((s) => s.isCurrent) ?? article.summaries[0];
   const scoringFactors: ScoringFactor[] = JSON.parse(article.scoringFactorsJson);
   const authors = article.authors.map((a) => a.author.fullName);
